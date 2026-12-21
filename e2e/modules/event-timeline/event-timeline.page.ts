@@ -19,6 +19,46 @@ export class EventTimelinePage {
     return this.page.getByTestId('sidebar-settings');
   }
 
+  get createEventButton() {
+    return this.page.getByTestId('event-create-button');
+  }
+
+  eventTitleInput() {
+    return this.page.getByTestId('event-title-input');
+  }
+
+  eventDateInput() {
+    return this.page.getByTestId('event-date-input');
+  }
+
+  eventDescriptionInput() {
+    return this.page.getByTestId('event-description-input');
+  }
+
+  participantCheckbox(id: string) {
+    return this.page.getByTestId(`event-participant-${id}-checkbox`);
+  }
+
+  submitCreateButton() {
+    return this.page.getByTestId('event-submit-button');
+  }
+
+  submitUpdateButton() {
+    return this.page.getByTestId('event-update-submit-button');
+  }
+
+  openEvent(id: string) {
+    return this.page.getByTestId(`event-open-${id}`);
+  }
+
+  get editEventButton() {
+    return this.page.getByTestId('event-edit-button');
+  }
+
+  get eventDetailsTitle() {
+    return this.page.getByTestId('event-details-title');
+  }
+
   async openDirectly() {
     await this.page.goto('/vi/event-timeline');
   }

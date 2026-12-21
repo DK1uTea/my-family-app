@@ -1,0 +1,138 @@
+.viewport {
+  max-inline-size: 100%;
+  border-radius: inherit;
+  container-type: inline-size;
+}
+
+.horizontal,
+.vertical {
+  --axis-size: 2rem;
+  --axis-color: var(--border);
+  display: grid;
+  list-style-type: decimal;
+  padding: 1rem;
+}
+
+.milestone {
+  position: relative;
+  display: grid;
+  min-inline-size: 0;
+}
+
+.marker {
+  z-index: 1;
+  align-self: center;
+  justify-self: center;
+}
+
+.card {
+  position: relative;
+  min-inline-size: 0;
+}
+
+.card::before {
+  position: absolute;
+  content: "";
+  background: var(--axis-color);
+}
+
+.horizontal {
+  grid-auto-columns: clamp(14rem, 30cqi, 18rem);
+  grid-auto-flow: column;
+  grid-template-rows: 1fr var(--axis-size) 1fr;
+  inline-size: max-content;
+  min-inline-size: 100%;
+}
+
+.horizontal .milestone {
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
+}
+
+.horizontal .separator {
+  grid-row: 2 / 3;
+  inset-block-start: calc(50% - 1px);
+  inset-inline: 0;
+  block-size: 2px;
+}
+
+.horizontal .marker {
+  grid-row: 2;
+}
+
+.horizontal .card {
+  grid-row: 1;
+  align-self: end;
+  margin-inline: 0.5rem;
+}
+
+.horizontal .card::before {
+  inset-block-start: 100%;
+  inset-inline-start: calc(50% - 1px);
+  inline-size: 2px;
+  block-size: calc(var(--axis-size) / 2);
+}
+
+.horizontal .milestone:nth-child(even) .card {
+  grid-row: 3;
+  align-self: start;
+}
+
+.horizontal .milestone:nth-child(even) .card::before {
+  inset-block-start: auto;
+  inset-block-end: 100%;
+}
+
+.vertical .milestone {
+  grid-template-columns: var(--axis-size) minmax(0, 1fr);
+  padding-block: 0.5rem;
+}
+
+.vertical .separator {
+  inset-block: 0;
+  inset-inline-start: calc(var(--axis-size) / 2 - 1px);
+  inline-size: 2px;
+}
+
+.vertical .marker {
+  grid-area: 1 / 1;
+}
+
+.vertical .card {
+  grid-area: 1 / 2;
+}
+
+.vertical .card::before {
+  inset-block-start: calc(50% - 1px);
+  inset-inline-end: 100%;
+  inline-size: calc(var(--axis-size) / 2);
+  block-size: 2px;
+}
+
+@container (min-width: 42rem) {
+  .vertical .milestone {
+    grid-template-columns: minmax(0, 1fr) var(--axis-size) minmax(0, 1fr);
+  }
+
+  .vertical .separator {
+    inset-inline-start: calc(50% - 1px);
+  }
+
+  .vertical .marker {
+    grid-column: 2;
+  }
+
+  .vertical .card {
+    grid-column: 3;
+  }
+
+  .vertical .milestone:nth-child(even) .card {
+    grid-column: 1;
+  }
+
+  .vertical .milestone:nth-child(even) .card::before {
+    inset-inline-start: 100%;
+    inset-inline-end: auto;
+  }
+}
+

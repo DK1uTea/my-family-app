@@ -4,6 +4,16 @@ const jsonObject = z.record(z.string(), z.unknown());
 const statusMessage = z.object({
   status: z.number(), message: z.string(), error_code: z.string(),
 });
+const timelineParticipant = z.object({
+  id: z.uuid(), firstName: z.string(), lastName: z.string(), email: z.email(),
+});
+const timelineEvent = z.object({
+  id: z.uuid(), title: z.string(), eventDate: z.iso.date(),
+  description: z.string().nullable(), location: z.string().nullable(),
+  thumbnailLink: z.string().nullable(), participants: z.array(timelineParticipant),
+  albumLinks: z.array(z.url()), createdBy: z.uuid(),
+  createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(),
+});
 
 export type ApiContract = {
   method: "get" | "post" | "put" | "patch" | "delete";
@@ -23,6 +33,88 @@ export type ApiContract = {
 };
 
 export const apiContracts: ApiContract[] = [
+  {
+    method: "get", path: "/api/event-timeline/events", tags: ["Event Timeline"],
+    summary: "List timeline events", operationId: "listTimelineEvents",
+    parameters: [
+      { name: "page", in: "query", required: false, schema: z.coerce.number().int().positive() },
+      { name: "limit", in: "query", required: false, schema: z.coerce.number().int().min(1).max(100) },
+    ],
+    responses: {
+      "200": { description: "Tenant timeline events", schema: z.object({
+        status: z.literal(200), message: z.string(), data: z.object({
+          items: z.array(timelineEvent), pagination: z.object({
+            total: z.number(), limit: z.number(), page: z.number(), totalPages: z.number(),
+            hasNextPage: z.boolean(), hasPrevPage: z.boolean(),
+          }),
+        }),
+      }) },
+      "400": { description: "Invalid pagination", schema: statusMessage },
+      "401": { description: "Authentication required", schema: statusMessage },
+      "403": { description: "Read permission or tenant scope required", schema: statusMessage },
+    },
+  },
+  {
+    method: "post", path: "/api/event-timeline/events", tags: ["Event Timeline"],
+    summary: "Create a timeline event", operationId: "createTimelineEvent",
+    requestBody: z.object({
+      title: z.string().min(1).max(200), eventDate: z.iso.date(),
+      description: z.string().max(5000).optional(), location: z.string().max(500).optional(),
+      participantIds: z.array(z.uuid()).min(1), thumbnailLink: z.url().optional(),
+      albumLinks: z.array(z.url()).optional(),
+    }).strict(),
+    responses: {
+      "201": { description: "Event created", schema: z.object({
+        status: z.literal(201), message: z.string(), data: z.object({ event: timelineEvent }),
+      }) },
+      "400": { description: "Invalid event or participant", schema: statusMessage },
+      "401": { description: "Authentication required", schema: statusMessage },
+      "403": { description: "Create permission or tenant scope required", schema: statusMessage },
+    },
+  },
+  {
+    method: "get", path: "/api/event-timeline/events/{id}", tags: ["Event Timeline"],
+    summary: "Get a timeline event", operationId: "getTimelineEvent",
+    parameters: [{ name: "id", in: "path", required: true, schema: z.uuid() }],
+    responses: {
+      "200": { description: "Timeline event", schema: z.object({
+        status: z.literal(200), message: z.string(), data: z.object({ event: timelineEvent }),
+      }) },
+      "401": { description: "Authentication required", schema: statusMessage },
+      "403": { description: "Read permission or tenant scope required", schema: statusMessage },
+      "404": { description: "Event not found", schema: statusMessage },
+    },
+  },
+  {
+    method: "put", path: "/api/event-timeline/events/{id}", tags: ["Event Timeline"],
+    summary: "Update a timeline event", operationId: "updateTimelineEvent",
+    parameters: [{ name: "id", in: "path", required: true, schema: z.uuid() }],
+    requestBody: z.object({
+      title: z.string().min(1).max(200), eventDate: z.iso.date(),
+      description: z.string().max(5000).optional(), location: z.string().max(500).optional(),
+      participantIds: z.array(z.uuid()).min(1), thumbnailLink: z.url().optional(),
+    }).strict(),
+    responses: {
+      "200": { description: "Event updated", schema: z.object({
+        status: z.literal(200), message: z.string(), data: z.object({ event: timelineEvent }),
+      }) },
+      "400": { description: "Invalid event or participant", schema: statusMessage },
+      "401": { description: "Authentication required", schema: statusMessage },
+      "403": { description: "Edit permission or tenant scope required", schema: statusMessage },
+      "404": { description: "Event not found", schema: statusMessage },
+    },
+  },
+  {
+    method: "get", path: "/api/event-timeline/participants", tags: ["Event Timeline"],
+    summary: "List family members for event participants", operationId: "listTimelineParticipants",
+    responses: {
+      "200": { description: "Members in the authenticated tenant", schema: z.object({
+        status: z.literal(200), message: z.string(), data: z.object({ items: z.array(timelineParticipant) }),
+      }) },
+      "401": { description: "Authentication required", schema: statusMessage },
+      "403": { description: "Read permission or tenant scope required", schema: statusMessage },
+    },
+  },
   {
     method: "get", path: "/api/tenants", tags: ["Tenants"],
     summary: "List tenants", operationId: "listTenants",
@@ -212,6 +304,7 @@ export const apiContracts: ApiContract[] = [
 ];
 
 export const apiTags = [
+  { name: "Event Timeline", description: "Tenant family timeline events" },
   { name: "Health", description: "Application health and connectivity" },
   { name: "Tenants", description: "Platform tenant administration" },
   { name: "Auth", description: "Authentication endpoints" },
