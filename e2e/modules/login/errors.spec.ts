@@ -89,6 +89,10 @@ test.describe('login errors', () => {
   });
 
   test('refuses to submit while reCAPTCHA has not loaded', async ({ page }) => {
+    test.skip(
+      process.env.NEXT_PUBLIC_E2E_SKIP_CAPTCHA === 'true',
+      'Run with NEXT_PUBLIC_E2E_SKIP_CAPTCHA=false to exercise the CAPTCHA widget.',
+    );
     await page.route('**/recaptcha/**', (route) => route.abort());
 
     const login = new LoginPage(page);

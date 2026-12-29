@@ -1,5 +1,7 @@
 # Spec: Event Timeline
 
+> The UI and HTTP contracts below remain in use. The server implementation and database workflows moved to `my-family-app-be` during the [proxy cutover](nestjs-proxy-cutover.md).
+
 **Status:** Approved scope for the first delivery slice. Backend is implemented before the
 frontend. Google Drive processing remains a later phase.
 

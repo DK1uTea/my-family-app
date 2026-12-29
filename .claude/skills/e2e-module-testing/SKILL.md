@@ -24,15 +24,9 @@ missing a case flags it back to QA rather than touching the file.
 
 ## Real Backend, By Design
 
-This suite does not mock `page.route()`. Every test signs in and calls the real API in
-`NEXT_PUBLIC_API_BASE_URL`, on the (dev) environment configured in `.env.local`. Two things
-make that reliable instead of flaky:
+Each test calls the real backend through the Next.js proxy.
 
-1. **`SKIP_CAPTCHA_VERIFICATION=true`** (see `src/lib/verify-captcha.ts`) — double-gated
-   behind `NODE_ENV !== 'production'`, so it can never take effect in a real deployment.
-   The frontend still executes reCAPTCHA v3 and sends a token; only the backend's score
-   check is skipped. Without this, a headless browser's low bot-likelihood score made real
-   logins reject intermittently — not a rate limit, Google's own scoring.
+1. Configure `SKIP_CAPTCHA_VERIFICATION=true` in the NestJS development backend for API sign-ins. Set `NEXT_PUBLIC_E2E_SKIP_CAPTCHA=true` in the frontend development environment for headless UI sign-ins.
 2. **Dedicated test accounts**, supplied via `.env.local`, for backend states a fresh
    sign-in cannot produce: a locked account, an inactive account, one restricted to
    specific sidebar modules. See `.env.example` for the full list of variables. A test that
@@ -187,12 +181,7 @@ every spec file under that module (both `create-event.spec.ts` and `edit-event.s
 and `pnpm test:e2e events/create-event` runs only the one flow.
 
 **This suite is local-only — there is no CI job for it, by decision.** Run it yourself before
-pushing. Two independent reasons: the captcha bypass in `src/lib/verify-captcha.ts` is
-double-gated on `NODE_ENV !== 'production'`, so it only works against `pnpm dev`; and specs
-create, mutate and delete real Events through one shared real account, so two concurrent runs
-fight over it and leave real rows behind. `playwright.config.ts` carries no CI branches and
-`retries` is 0 — a green-on-retry run against a real backend hides a flake rather than
-reporting it.
+pushing. Run the frontend and backend in development mode. The suite uses shared test accounts and real data.
 
 **The runner starts `pnpm dev` itself and is capped at `workers: 2`.** Playwright would
 otherwise default to half your CPU cores, and those workers all paying `next dev`'s

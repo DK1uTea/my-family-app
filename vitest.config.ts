@@ -1,5 +1,4 @@
 import react from '@vitejs/plugin-react';
-import { resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
 
 /**
@@ -19,7 +18,6 @@ export default defineConfig({
   // `@/lib/utils` needs no relative path back into src.
   resolve: {
     tsconfigPaths: true,
-    alias: { 'server-only': resolve('scripts/server-only-test-stub.ts') },
   },
   test: {
     environment: 'jsdom',

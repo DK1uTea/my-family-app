@@ -1,59 +1,38 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { API_URL } from "@/lib/constant";
 import { apiError } from "@/app/api/_shared/error-response";
+import { usesSecureCookies } from "@/app/api/_shared/proxy-cookies";
 
-function normalizeLocale(locale: unknown) {
-  if (typeof locale !== "string") return undefined;
-  const normalized = locale.toLowerCase();
-  return normalized === "en" || normalized === "vi" ? normalized : undefined;
+function setPreferenceCookies(body: ArrayBuffer, req: NextRequest, response: NextResponse) {
+  try {
+    const { data } = JSON.parse(new TextDecoder().decode(body));
+    const settings = data?.settings;
+    const locale = typeof settings?.preferredLanguage === "string"
+      ? settings.preferredLanguage.toLowerCase()
+      : undefined;
+    const theme = settings?.appearance ?? settings?.theme;
+    const appearance = typeof theme === "string" ? theme.toLowerCase() : undefined;
+    const options = { secure: usesSecureCookies(req), path: "/", maxAge: 60 * 60 * 24 * 365 };
+
+    if (locale === "en" || locale === "vi") {
+      response.cookies.set("preferredLanguage", locale, { ...options, sameSite: "strict" });
+      response.cookies.set("NEXT_LOCALE", locale, { ...options, sameSite: "lax", maxAge: options.maxAge * 10 });
+    }
+
+    if (appearance === "dark" || appearance === "light") {
+      response.cookies.set("appearance", appearance, { ...options, sameSite: "lax" });
+    }
+  } catch {
+    // A response without preferences still passes through unchanged.
+  }
 }
 
-function normalizeAppearance(appearance: unknown) {
-  if (typeof appearance !== "string") return undefined;
-  const normalized = appearance.toLowerCase();
-  return normalized === "dark" || normalized === "light"
-    ? normalized
-    : undefined;
-}
-
-function setLocaleCookies(response: NextResponse, locale: string) {
-  response.cookies.set("preferredLanguage", locale, {
-    httpOnly: false,
-    secure: process.env.NODE_ENV !== "development",
-    sameSite: "strict",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 365,
-  });
-
-  response.cookies.set("NEXT_LOCALE", locale, {
-    httpOnly: false,
-    secure: process.env.NODE_ENV !== "development",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 365 * 10,
-  });
-}
-
-function setAppearanceCookie(response: NextResponse, appearance: string) {
-  response.cookies.set("appearance", appearance, {
-    httpOnly: false,
-    secure: process.env.NODE_ENV !== "development",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 365,
-  });
-}
-
-async function fetchWithRetry(
-  url: string,
-  init: RequestInit,
-  retries = 1,
-): Promise<Response> {
+async function fetchUpstream(url: string, init: RequestInit, retry: boolean) {
   try {
     return await fetch(url, init);
-  } catch (err) {
-    if (retries <= 0) throw err;
-    return fetchWithRetry(url, init, retries - 1);
+  } catch (error) {
+    if (!retry) throw error;
+    return fetch(url, init);
   }
 }
 
@@ -62,92 +41,46 @@ async function handler(
   { params }: { params: Promise<{ path: string[] }> },
 ) {
   const { path } = await params;
-  const targetPath = path.join("/");
-
-  const searchParams = req.nextUrl.searchParams.toString();
-  const targetUrl = searchParams
-    ? `${API_URL}/${targetPath}?${searchParams}`
-    : `${API_URL}/${targetPath}`;
-
-  // Build a minimal header set instead of forwarding the browser's raw headers
-  // verbatim (Cookie, Accept-Encoding, sec-fetch-*, Referer, ...) — devtunnels
-  // fails the underlying connection when those are passed through, the same
-  // way /api/auth/login already avoids this by hand-picking its headers.
-  const forwardedHeaders = new Headers();
+  const targetPath = path.map(encodeURIComponent).join("/");
+  const targetUrl = `${API_URL}/${targetPath}${req.nextUrl.search}`;
+  const headers = new Headers();
   const accessToken = req.cookies.get("accessToken")?.value;
-  const visitorId = req.headers.get("x-user-identifier");
-  const locale = req.headers.get("x-lang");
-  const contentType = req.headers.get("content-type");
 
-  if (accessToken) forwardedHeaders.set("authorization", `Bearer ${accessToken}`);
-  if (visitorId) forwardedHeaders.set("x-user-identifier", visitorId);
-  if (locale) forwardedHeaders.set("x-lang", locale);
-  if (contentType) forwardedHeaders.set("content-type", contentType);
+  for (const name of ["x-user-identifier", "x-lang", "content-type"]) {
+    const value = req.headers.get(name);
+    if (value !== null) headers.set(name, value);
+  }
 
-  const isBodyless = ["GET", "HEAD"].includes(req.method.toUpperCase());
-  const body = isBodyless ? undefined : await req.arrayBuffer();
+  const authorization = accessToken ? `Bearer ${accessToken}` : req.headers.get("authorization");
+  if (authorization) headers.set("authorization", authorization);
 
-  let response: Response;
   try {
-    response = await fetchWithRetry(targetUrl, {
+    const upstream = await fetchUpstream(targetUrl, {
       method: req.method,
-      headers: forwardedHeaders,
-      body: body ? body : undefined,
+      headers,
+      body: req.body === null ? undefined : await req.arrayBuffer(),
       cache: "no-store",
+      redirect: "manual",
+    }, req.method === "GET" || req.method === "HEAD");
+
+    const syncPreferences = targetPath === "users/me" && req.method === "GET" && upstream.ok;
+    const preferences = syncPreferences ? await upstream.arrayBuffer() : undefined;
+    const response = new NextResponse(preferences ?? upstream.body, {
+      status: upstream.status,
+      headers: {
+        "Content-Type": upstream.headers.get("content-type") ?? "application/json",
+        "Cache-Control": "no-store",
+      },
     });
-  } catch (err) {
-    console.error(`[proxy] fetch failed → ${targetUrl}`, err);
+    if (preferences) setPreferenceCookies(preferences, req, response);
+    return response;
+  } catch {
     return apiError(502, "BACKEND_UNREACHABLE");
   }
-
-  // console.log({ response })
-
-  const responseBody = await response.arrayBuffer();
-
-  // ⚠️ TEMPORARY — TESTING ONLY, DO NOT COMMIT ⚠️
-  // Force the proxy's response status via ?__mockStatus=503 to verify the maintenance
-  // screen without needing the backend to actually fail. Revert this block before merging.
-  const mockStatus = Number(req.nextUrl.searchParams.get("__mockStatus"));
-  const status =
-    process.env.NODE_ENV !== "production" && mockStatus >= 400 && mockStatus < 600
-      ? mockStatus
-      : response.status;
-  // ⚠️ END TEMPORARY BLOCK ⚠️
-
-  const nextResponse = new NextResponse(responseBody, {
-    status,
-    headers: {
-      "Content-Type":
-        response.headers.get("Content-Type") ?? "application/json",
-    },
-  });
-
-  if (targetPath === "user/me" && response.status < 400) {
-    try {
-      const text = new TextDecoder().decode(responseBody);
-      const data = JSON.parse(text);
-      const preferredLanguage = normalizeLocale(
-        data?.data?.settings?.preferredLanguage,
-      );
-      if (preferredLanguage) {
-        setLocaleCookies(nextResponse, preferredLanguage);
-      }
-
-      const appearance = normalizeAppearance(
-        data?.data?.settings?.appearance ?? data?.data?.settings?.theme,
-      );
-      if (appearance) {
-        setAppearanceCookie(nextResponse, appearance);
-      }
-    } catch {
-      // Keep the proxied response intact if the backend shape changes.
-    }
-  }
-
-  return nextResponse;
 }
 
 export const GET = handler;
+export const HEAD = handler;
 export const POST = handler;
 export const PUT = handler;
 export const PATCH = handler;

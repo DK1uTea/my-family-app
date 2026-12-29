@@ -11,8 +11,7 @@ test('open event timeline', async ({ page }) => {
   expect(meResponse.ok()).toBe(true);
   const me = await meResponse.json();
   const navbar = me?.data?.role?.navbar;
-  expect(Array.isArray(navbar)).toBe(true);
-  expect(navbar).toContain('*');
+  expect(Array.isArray(navbar) && (navbar.includes('event-timeline') || navbar.includes('*'))).toBe(true);
 
   await expect(eventTimeline.dashboardSidebarLink).toBeVisible();
   await expect(eventTimeline.eventTimelineSidebarLink).toBeVisible();

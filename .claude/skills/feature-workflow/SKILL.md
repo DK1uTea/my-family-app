@@ -55,10 +55,8 @@ When in doubt, spend the 15 minutes on a spec. Skipping it is the expensive mist
 
 The task tells you the lane — see "Which Role Am I" in
 `.claude/skills/test-driven-development/SKILL.md` for the full table. Short version: asked
-to implement/fix/refactor → dev, touch implementation source only, never a test file. Asked
-to write/update test cases or coverage → QA, touch test files and the applicable spec only;
-QA never edits implementation source. A backend module's `SPEC.md` is the documentation
-exception because it lives under `src/server/modules/`.
+to implement/fix/refactor → dev, touch implementation source only, never a test file. Asked to write or update test cases or coverage ? QA,
+touch test files and the applicable spec only.
 
 ## Stage 1 — SPEC
 
@@ -66,9 +64,7 @@ exception because it lives under `src/server/modules/`.
 
 List your assumptions, get them corrected, reframe anything vague into testable criteria,
 write the spec in its canonical home, and get the human's yes before writing code. UI
-feature specs live in `docs/specs/<feature>.md`; backend domain specs live beside their
-module at `src/server/modules/<domain>/SPEC.md`; cross-cutting backend specs live at
-`src/server/SPEC.md`.
+feature specs live in `docs/specs/<feature>.md`. Backend specs live in `my-family-app-be`.
 
 **Gate:** the human approved the spec. The behaviour bullets in it are QA's test names and
 dev's implementation checklist — the same list, two owners.
@@ -111,60 +107,15 @@ against whatever QA test cases exist at handoff time — with any gap named expl
 **Gate (QA):** every behaviour bullet has a test case that failed for the right reason
 before being confirmed against the implementation.
 
-## Backend Delivery: Database and OpenAPI
+## Backend Delivery
 
-For changes to a first-party API or Drizzle schema, also follow
-`.agents/skills/neon-postgres/SKILL.md` and `src/server/README.md`. Keep the approved
-backend contract in `src/server/SPEC.md` or the domain's `SPEC.md` current. This is an
-additional delivery path inside DEV/QA, not a replacement for test ownership.
+Browser API requests go through the Next.js proxy to the NestJS gateway in
+`my-family-app-be`. The gateway owns authorization, persistence, migrations and
+OpenAPI. Configure the backend origin using `API_BASE_URL`. Next.js appends
+`/api/v1` by default. The browser uses the same-origin `/api` prefix.
 
-### Database schema change
-
-1. Edit `src/server/drizzle/schema/` and generate a migration with `pnpm db:generate`.
-2. Review the generated SQL, snapshots, and `meta/_journal.json`. Commit all generated
-   migration files with the schema change; never rewrite a migration that has been applied.
-3. Verify the target Neon branch with `neon status`. Apply locally with
-   `pnpm db:migrate`; this uses `DATABASE_URL_UNPOOLED` when configured. Check migration
-   history with `pnpm db:check`.
-4. CI runs `pnpm db:check`, regenerates migrations, and fails if generation changes the
-   committed migration directory. CI validates; it does not apply migrations to production.
-5. Deployment must apply `pnpm db:migrate` once, serially, before the new app version serves
-   traffic, using the direct connection secret. A failed migration stops rollout. Never run
-   migration independently in each replica or automatically drop/reset a schema.
-
-Developer pull flow: pull the committed schema and migration, verify the configured local
-database, then run `pnpm db:migrate`. Pulling code itself never mutates a database. The repo
-currently has CI validation but no deploy workflow; add the migration step to the selected
-deployment platform before claiming production migration automation is active.
-
-`pnpm db:push` is for disposable prototyping only, never production. Test risky migrations on
-a Neon development branch with production-like data before applying them to production.
-
-### API and Swagger change
-
-Every first-party API Route Handler method must match an operation in
-`src/server/openapi/contracts.ts`. The contract records the method, path, Zod request and
-response schemas, summary, and documented responses. The generator compares contracts with
-the Next.js API route tree (excluding the external catch-all proxy and docs endpoints), then
-produces `src/server/openapi/generated.json`.
-
-When adding or changing a route, update the contract in the same change and run:
-
-```bash
-pnpm openapi:generate
-pnpm openapi:check
-```
-
-Review the generated JSON and verify the operation at `/api/openapi.json` and `/api/docs`.
-CI runs `pnpm openapi:check`, which fails for a missing route contract or stale generated
-document. Do not document unknown upstream proxy payloads as if this app owns their schema.
-
-### Backend verification
-
-Run `pnpm db:check`, `pnpm openapi:check`, `pnpm typecheck`, `pnpm lint`, and `pnpm test`.
-Never run `pnpm db:migrate` against a shared/production database as an incidental test; verify
-the active branch and target first. QA owns tests for new API behavior and migration-related
-application behavior, following the standard QA/dev split above.
+Coordinate API contract changes with the backend maintainers and verify the
+affected browser calls against the NestJS development gateway.
 
 ## Stage 3 — VERIFY
 

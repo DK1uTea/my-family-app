@@ -26,7 +26,7 @@ export const LOGIN_ERRORS = {
   /** `fieldErrors.email` — note this fires for an empty email too, not `login.validation.emailRequired`. */
   emailInvalid: 'Vui lòng nhập địa chỉ email hợp lệ',
   /** `login.validation.passwordRequired` */
-  passwordRequired: 'Mật khẩu là bắt buộc',
+  passwordRequired: 'Vui lòng nhập mật khẩu',
   /** `login.validation.passwordMin` */
   passwordMin: 'Mật khẩu phải có ít nhất 6 ký tự',
   /** `login.attemptsRemaining`, ICU plural */

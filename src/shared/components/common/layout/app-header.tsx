@@ -64,11 +64,12 @@ function UserMenu({ userSettingsLabel }: { userSettingsLabel: string }) {
   const user = useUserStore(state => state.user)
   const displayName = user.name || [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email || ''
   const initials = getUserInitials(displayName || user.email)
+  const menuLabel = [initials, userSettingsLabel].filter(Boolean).join(' ')
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" aria-label={userSettingsLabel} className="relative rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+        <button type="button" aria-label={menuLabel} className="relative rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           <Avatar className="size-10">
             <AvatarImage src={user.avatar || undefined} alt={displayName || user.email || userSettingsLabel} />
             <AvatarFallback>{initials}</AvatarFallback>

@@ -1,9 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 import dotenv from 'dotenv';
 
-// `.env.local` first so it wins — that is where E2E_USER_EMAIL / E2E_USER_PASSWORD /
-// SKIP_CAPTCHA_VERIFICATION live. Both files are gitignored; `.env.example` documents
-// every variable name.
+// Local overrides and test accounts take precedence over the shared defaults.
 dotenv.config({ path: '.env.local', quiet: true });
 dotenv.config({ path: '.env', quiet: true });
 
@@ -16,17 +14,9 @@ const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000';
  * The app is locale-prefixed (default `vi`), so every path in a test must be
  * written with its prefix: `/vi/login`, `/en/dashboards`.
  *
- * Every spec hits the real backend — there is no mocked project. Sign-ins rely on
- * `SKIP_CAPTCHA_VERIFICATION=true` (see `src/lib/verify-captcha.ts`) so a headless
- * browser's low reCAPTCHA v3 score never gets a real login rejected.
- *
- * **This suite is local-only, by decision — there is no CI job for it, and this config
- * carries no CI branches.** Two independent reasons, either one sufficient:
- *   1. The captcha bypass above is double-gated on `NODE_ENV !== 'production'`, so it only
- *      works against `pnpm dev`. A CI job building the app would have every sign-in
- *      rejected (see the `webServer` note below).
- *   2. Specs create, mutate and delete real Events through one shared real account. Two
- *      runs at once fight over that account and leave real rows behind.
+ * Specs exercise the real NestJS development gateway through Next.js. The
+ * backend must accept empty CAPTCHA tokens for test sign-ins. Run one local suite
+ * at a time because the specs share test accounts and mutate event data.
  * Run it yourself before pushing: `pnpm test:e2e`.
  */
 export default defineConfig({
@@ -59,19 +49,7 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    // `pnpm dev`, never `pnpm build && pnpm start` — load-bearing, not a leftover. The
-    // login bypass in `src/lib/verify-captcha.ts` is double-gated on
-    // `NODE_ENV !== 'production'` *and* `SKIP_CAPTCHA_VERIFICATION=true`, deliberately so
-    // that no runtime env var can switch it on in a real deployment. `pnpm start` builds
-    // with `NODE_ENV=production`, which closes that gate, and every sign-in then fails with
-    // `400 {"message":["Captcha verification failed"]}` because reCAPTCHA v3 scores
-    // headless traffic below 0.5. Verified 2026-07-30: switching this to a production build
-    // took the events suite from 40 passing to 4. Do not "optimise" the build back in.
-    //
-    // The cost is `next dev`'s per-route compile on first request. That is what
-    // `expect.timeout: 10_000` absorbs, and why `workers` is capped above rather than left
-    // at Playwright's default — parallel workers all paying that cost at once is what
-    // starved data-dependent UI.
+    // Reuse an existing Next.js dev server or start one for this suite.
     command: 'pnpm dev',
     url: BASE_URL,
     // An already-running `pnpm dev` on this port is reused, so the suite starts instantly

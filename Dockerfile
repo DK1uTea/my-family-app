@@ -1,5 +1,5 @@
 FROM node:22.17.1-alpine3.22 AS base
-RUN corepack enable && corepack prepare pnpm@10.12.4 --activate
+RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
 
 # ── deps ──────────────────────────────────────────────────────────────────────
 FROM base AS deps
@@ -37,10 +37,6 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
-
-# Runtime-only secret (server-side, never baked into the client bundle) —
-# pass at container run time, e.g. `docker run -e RECAPTCHA_SECRET_KEY=...`
-ENV RECAPTCHA_SECRET_KEY=
 
 RUN addgroup --system --gid 1001 nodejs \
  && adduser  --system --uid 1001 nextjs
