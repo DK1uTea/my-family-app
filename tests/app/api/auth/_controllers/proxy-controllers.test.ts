@@ -79,7 +79,7 @@ describe('auth proxy controllers', () => {
     });
   });
 
-  it('issues a registration token from the access token returned by login', async () => {
+  it('adapts the gateway registration token response for avatar upload', async () => {
     const fetchMock = mockFetch({ data: { accessToken: 'avatar-upload-token' } });
 
     const response = await handleRegistrationToken(request(
@@ -89,7 +89,7 @@ describe('auth proxy controllers', () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ accessToken: 'avatar-upload-token' });
-    expect(fetchMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/auth\/registration-token$/), expect.objectContaining({
       method: 'POST',
       body: JSON.stringify({ email: 'adult@example.test', password: 'secret' }),
     }));

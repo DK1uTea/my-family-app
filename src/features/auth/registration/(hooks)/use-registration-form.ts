@@ -6,15 +6,12 @@ import { toast } from 'sonner'
 import { useRouter } from '@/i18n/navigation'
 import { useTranslations } from 'next-intl'
 import { registrationSchema, type RegistrationFormData } from '../(helpers)/registration-schema'
-import { API_URL } from '@/lib/constant'
 import { getErrorMessage } from '@/lib/get-error-message'
 
 type Props = {
   email: string
   code: string
 }
-
-const API_BASE = API_URL
 
 function base64ToBlob(dataUrl: string): Blob {
   const [header, base64] = dataUrl.split(',')
@@ -36,7 +33,7 @@ async function uploadAvatar(avatar: string, accessToken: string): Promise<void> 
   const filename = `avatar.${getExtension(blob.type)}`
 
   const presignRes = await fetch(
-    `${API_BASE}/user/presigned-upload-url?filename=${filename}`,
+    `/api/users/presigned-upload-url?filename=${filename}`,
     { headers: { Authorization: `Bearer ${accessToken}` } },
   )
   if (!presignRes.ok) throw new Error('presign failed')
@@ -51,7 +48,7 @@ async function uploadAvatar(avatar: string, accessToken: string): Promise<void> 
   })
   if (!s3Res.ok) throw new Error('S3 upload failed')
 
-  await fetch(`${API_BASE}/user/avatar`, {
+  await fetch(`/api/users/avatar`, {
     method: 'PATCH',
     headers: {
       'Content-Type': 'application/json',

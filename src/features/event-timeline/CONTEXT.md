@@ -6,11 +6,12 @@ it only when `/api/users/me` returns `role.navbar` containing this key or `*`. T
 requires `event-timeline.read`; future APIs and components require their action keys such
 as `event-timeline.create`. The backend owns its permission catalog and exposes it through
 `GET /api/permissions`; frontend route/component guards use FE-owned permission keys and
-the user's granted keys from `/api/users/me`, without importing the server catalog.
+the user's granted keys from `/api/users/me`. The private shell loads these keys
+before rendering the page guard. NestJS enforces action permissions on every API call.
 
 `event-timeline.upload` is reserved for a future upload action; no current route accepts
 uploads. The first business slice is specified in `docs/specs/event-timeline.md`, with the
-backend contract in `src/server/modules/event-timeline/SPEC.md`. The page lists events in a
+HTTP contract in `my-family-app-be` under `/api/v1/event-timeline`. The page lists events in a
 timeline and exposes a Sheet-based create form only to users with `event-timeline.create`.
 Child retains read access without create permission. APIs derive tenant scope from the
 authenticated actor and enforce `event-timeline.read` or `event-timeline.create` server-side,

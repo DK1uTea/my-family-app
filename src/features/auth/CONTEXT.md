@@ -21,39 +21,32 @@ Route guard: `src/proxy.ts` treats a request as authenticated when either
 ```text
 LoginForm
   -> POST /api/auth/login
-  -> auth login controller validates CAPTCHA and calls authService.login
-  -> AuthService uses the auth repository and Neon to verify credentials and create the session
-  -> the local role and active tenant membership are validated before token issuance
-  -> auth login controller calls usersService for the authenticated user's preferences
-  -> cookies are set (access, refresh, locale, appearance)
+  -> Next.js forwards credentials, CAPTCHA token and client headers to NestJS
+  -> NestJS checks CAPTCHA, credentials and tenant membership
+  -> Next.js relays access, refresh, locale and appearance cookies
   -> private layout mounts AppInitializer
-  -> GET /api/users/me
-  -> users controller validates the access token and calls usersService
-  -> UsersService loads profile, preferences, and role through the users repository
+  -> GET /api/users/me through the Next.js proxy
+  -> NestJS loads session, profile, preferences and role
   -> useUserStore receives profile, role navbar, action permissions and settings
   -> dashboard/app renders
 ```
 
-The access token and refresh token are both httpOnly.
-The access token carries signed `sub`, `email`, `roleKey`, and `tenantId` claims. Every
-first-party authenticated API checks those claims against the current local user and tenant;
-stale role/scope and inactive tenant sessions are rejected. `super_admin` has no tenant.
-Browser JavaScript cannot read tokens directly. `src/app/api/[...path]/route.ts`
-reads the `accessToken` cookie on the server and attaches `Authorization: Bearer <token>`
-when proxying to the upstream API. The first-party `/api/users/me` route maps `GET` to the
-users controller, which reads the token and calls `usersService`. `src/lib/api.ts` handles token refresh reactively
-upon receiving a 401 error. Failed refresh clears cookies, broadcasts `LOGOUT`
-over `BroadcastChannel("auth")`, and redirects to the locale login page.
+Both session cookies are httpOnly and scoped to the frontend origin. On HTTPS,
+Next.js relays them with `Secure`. The business proxy forwards the access token
+as bearer authorization. NestJS validates the session, role and tenant scope.
+`src/lib/api.ts` refreshes on a 401 from authenticated GET requests. On failed
+refresh, it clears the cookies, broadcasts `LOGOUT` and redirects to login.
 
 Login rules:
 
 - Email must be valid; password is required and has a six-character client-side
   minimum.
 - The client waits up to five seconds for reCAPTCHA v3, executes action `login`,
-  and does not submit without a token.
-- The login controller validates CAPTCHA before passing email, password and `rememberMe`
-  to `authService`.
-- The auth service's wrong-password result is normalized to `WRONG_PASSWORD` plus the live
+  and waits for a token before submitting. The frontend development E2E option
+  submits an empty token, which NestJS accepts only when its dev bypass is enabled.
+- NestJS verifies CAPTCHA before checking email, password and `rememberMe`.
+  Next.js preserves HTTP 200 and the gateway's application status in the envelope.
+- NestJS returns `WRONG_PASSWORD` plus the live
   `attemptsRemaining` value. The form displays that value inline under password.
 - `AUTH.LOGIN.ACCOUNT_LOCKED` is displayed inline with the backend lock duration;
   the UI falls back to 15 minutes only when no duration is returned.
@@ -73,7 +66,7 @@ Cookie/session rules:
 - Reactive refresh handles expired access tokens on 401 status. Concurrent requests
   wait on the same refresh queue.
 - Failed GET requests are retried once after successful refresh.
-- Logout best-effort revokes the local auth service session, always clears cookies via Next.js
+- Logout best-effort revokes the NestJS refresh session, always clears cookies via Next.js
   endpoints, broadcasts `LOGOUT`, then performs a full redirect to the locale login page.
 - The authenticated shell places the brand logo in the sidebar header and the logout
   action in the sidebar footer. The avatar menu keeps the user-settings link; both shell
@@ -86,13 +79,13 @@ POST /api/auth/verify-invite-user
   -> validate invite
   -> POST /api/auth/accept-invite
   -> POST /api/auth/registration-token
-  -> optional GET /api/v1/user/presigned-upload-url
+  -> optional GET /api/users/presigned-upload-url
   -> optional PUT image to object storage
-  -> optional PATCH /api/v1/user/avatar
+  -> optional PATCH /api/users/avatar
   -> return to login
 ```
 
-The registration hook uses `fetch` for this sequence, not the Axios proxy.
+The registration hook uses same-origin `fetch` for the API requests.
 The invite code comes from `?invite=`. A missing or invalid code returns to login.
 First name, last name, password and repeated password are required; passwords
 must satisfy the shared password policy and match. Avatar accepts PNG/JPEG up to
@@ -107,24 +100,27 @@ reset page -> GET /api/auth/verify-reset-token
 reset form -> POST /api/auth/reset-password
 ```
 
+Invite registration, registration tokens, avatar operations and password recovery
+remain compatibility routes. The current NestJS implementation returns HTTP 501.
+
 ## API flow inventory
 
 | Trigger | Browser call | Actual destination | Source |
 | --- | --- | --- | --- |
-| Current user | `GET /api/users/me` | users controller -> `usersService` -> Neon | `(hooks)/use-me.ts` |
-| Login | `POST /api/auth/login` | login controller -> `authService` -> Neon | `login/(hooks)/use-login-form.ts` |
+| Current user | `GET /api/users/me` | `GET /api/v1/users/me` | `(hooks)/use-me.ts` |
+| Login | `POST /api/auth/login` | `POST /api/v1/auth/login` | `login/(hooks)/use-login-form.ts` |
 | Forgot password | `POST /api/auth/forgot-password` | controller -> `/api/v1/auth/forgot-password` | `forgot-password/(hooks)/use-forgot-password-form.ts` |
 | Verify reset | `GET /api/auth/verify-reset-token` | `/api/v1/auth/verify-reset-token` | `reset-password/(hooks)/use-verify-reset-token.ts` |
 | Reset password | `POST /api/auth/reset-password` | `/api/v1/auth/reset-password` | `reset-password/(hooks)/use-reset-password-form.ts` |
-| Verify invite | `POST /api/auth/verify-invite-user`, body `{code}` | controller -> `/api/v1/user/verify-invite-user` | `registration/(hooks)/use-verify-invite.ts` |
-| Registration presign | `GET /api/v1/user/presigned-upload-url` | direct external API | `registration/(hooks)/use-registration-form.ts` |
+| Verify invite | `POST /api/auth/verify-invite-user`, body `{code}` | `POST /api/v1/auth/verify-invite-user` | `registration/(hooks)/use-verify-invite.ts` |
+| Registration presign | `GET /api/users/presigned-upload-url` | NestJS `/api/v1/users/*` | `registration/(hooks)/use-registration-form.ts` |
 | Registration upload | `PUT {presignedUrl}` | object storage | same hook |
-| Set avatar | `PATCH /api/v1/user/avatar`, body `{avatar: key}` | direct external API | same hook |
-| Accept invite | `POST /api/auth/accept-invite`, body invite code, identity and passwords | controller -> `/api/v1/user/accept-invite` | same hook |
-| Registration token | `POST /api/auth/registration-token`, body email/password | controller -> `/api/v1/auth/login`; returns a short-lived access token for optional avatar upload | same hook |
-| Refresh | `POST /api/auth/refresh-token` | refresh controller -> `authService.refresh` -> Neon | `src/lib/api.ts` |
+| Set avatar | `PATCH /api/users/avatar`, body `{avatar: key}` | NestJS `/api/v1/users/*` | same hook |
+| Accept invite | `POST /api/auth/accept-invite`, body invite code, identity and passwords | `POST /api/v1/auth/accept-invite` | same hook |
+| Registration token | `POST /api/auth/registration-token`, body email/password | `POST /api/v1/auth/registration-token` | same hook |
+| Refresh | `POST /api/auth/refresh-token` | `POST /api/v1/auth/refresh-token` | `src/lib/api.ts` |
 | Socket token | `GET /api/auth/socket-token` | Next handler (reads AT cookie for Socket.IO/SSE) | `use-chat-socket.ts`, `use-notification-sse.ts` |
-| Logout | `POST /api/auth/logout`, `PUT /api/clear-cookies` | controllers | `src/lib/api.ts` |
+| Logout | `POST /api/auth/logout`, `PUT /api/clear-cookies` | NestJS `/api/v1/auth/logout` and local cookie deletion | `src/lib/api.ts` |
 
 Important route handlers: `src/app/api/auth/{login,refresh-token,socket-token,logout,
 forgot-password,accept-invite,registration-token,verify-invite-user}/route.ts`.
@@ -136,8 +132,7 @@ forgot-password,accept-invite,registration-token,verify-invite-user}/route.ts`.
 - `useUserStore` is the application source for module navbar access, action permissions,
   profile and preferences. `role.navbar` controls module navigation; `role.permissions`
   drives route/component presentation guards. Backend authorization remains authoritative.
-- Login error codes and attempts remaining are mapped in the Next login handler;
-  preserve this behavior when changing response handling.
+- The Next.js login handler relays gateway error codes and login attempt metadata.
 - Add new backend error codes to both `messages/en.json` and `messages/vi.json`.
 
 `useMe()` maps profile data, `role.navbar`, and `role.permissions` into
@@ -156,16 +151,10 @@ currency. The private shell's `AppInitializer` loads the profile before normal
 page rendering.
 Failure is treated as an expired session and logs the user out.
 
-## Development seed accounts
+## Development accounts
 
-`pnpm db:seed` is restricted to `NEON_BRANCH=development` and refuses production. It
-ensures the tenant `default` (`Default Tenant`) exists and ensures the configured
-`SEED_SUPER_ADMIN_EMAIL` account has the `super_admin` role and no tenant. Tenant `admin`,
-`adult`, and `child` fixture accounts use `SEED_TENANT_ADMIN_EMAIL/PASSWORD`,
-`SEED_TENANT_ADULT_EMAIL/PASSWORD`, and `SEED_TENANT_CHILD_EMAIL/PASSWORD`. Tenant accounts
-are assigned to `default`; credentials are never overwritten without `--reset-existing`.
-Invite registration still uses its external integration; an upstream-created user without a
-matching local tenant membership cannot use local first-party APIs.
+Seed development accounts from `my-family-app-be`. Playwright reads its account
+credentials from the frontend's ignored `.env.local` or `.env`.
 
 ## Change checklist
 

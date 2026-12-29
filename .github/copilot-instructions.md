@@ -2,7 +2,7 @@
 
 > **Two rules override everything below.**
 >
-> 1. **QA owns every test case; dev owns implementation only.** If you are doing dev work, never create, edit, or delete a `*.test.ts(x)` or `*.spec.ts` file — implement against the approved module spec and flag anything wrong with an existing test back to QA. If you are doing QA/test work, never edit implementation source under `src/`; backend module `SPEC.md` files are documentation and may be updated by QA. → `.claude/skills/test-driven-development/SKILL.md`
+> 1. **QA owns every test case; dev owns implementation only.** If you are doing dev work, never create, edit, or delete a `*.test.ts(x)` or `*.spec.ts` file — implement against the approved module spec and flag anything wrong with an existing test back to QA. If you are doing QA/test work, never edit implementation source under `src/`. → `.claude/skills/test-driven-development/SKILL.md`
 > 2. **Every rule change fans out to every agent's rule file, in the same change.** A rule that only lands in one file is a rule the other half of the team's agents will violate. → `.claude/skills/agent-rules-sync/SKILL.md`
 
 ---
@@ -32,7 +32,7 @@ Non-trivial work follows this route. The map lives in `.claude/skills/feature-wo
 
 | Stage | Skill | Gate before advancing |
 | ----- | ----- | --------------------- |
-| **SPEC** | `spec-driven-development` | Human-approved spec: UI `docs/specs/<feature>.md`; backend `src/server/modules/<domain>/SPEC.md` |
+| **SPEC** | `spec-driven-development` | Human-approved spec: UI `docs/specs/<feature>.md`; backend specs in `my-family-app-be` |
 | **DEV** (parallel with QA) | `test-driven-development` | `pnpm test`, `pnpm typecheck`, `pnpm lint` pass against existing QA test cases |
 | **QA** (parallel with DEV) | `test-driven-development`, `e2e-module-testing` | New/changed behaviour has QA-owned RED evidence against the pre-change baseline; unchanged refactors are reported accurately |
 | **VERIFY** | `browser-verification-playwright` | Console clean, both locales, `pnpm test:e2e` passes |
@@ -120,12 +120,6 @@ pnpm test:all             # everything
 pnpm typecheck            # tsc --noEmit
 pnpm lint                 # eslint
 
-pnpm db:generate          # generate a Drizzle migration from schema changes
-pnpm db:migrate           # apply pending migrations to the configured database
-pnpm db:check             # check Drizzle migration history
-pnpm db:seed              # create the local super admin from .env.local credentials
-pnpm openapi:generate     # generate OpenAPI JSON from route contracts
-pnpm openapi:check        # verify route coverage and generated OpenAPI JSON
 ```
 
 **Test these:** zod schemas, `(helpers)/*-mapper.ts` (especially the null / `{}` defensive guards), `(helpers)/*-constants.ts` lookups, everything in `src/lib/`, and component behaviour (disabled states, conditional rendering, empty states).
@@ -160,9 +154,9 @@ e2e/
 
 **Only `login`'s own flow spec walks the real login form.** Every other module's flow spec authenticates via `resumeSessionAt` (a direct API call) — never `signIn` (the UI form). The login form's own locale/redirect behavior is unrelated to what any other module's flow is testing, and rendering it first only adds time and a second source of flakiness.
 
-For UI modules, describe behavior in `docs/specs/<module>.md` (template: `docs/specs/_TEMPLATE.module.md`) and group happy-path "Behaviour" bullets by flow. Backend behavior belongs in `src/server/modules/<domain>/SPEC.md`. Scaffold UI E2E folders with `pnpm e2e:new <module>`.
+For UI modules, describe behavior in `docs/specs/<module>.md` (template: `docs/specs/_TEMPLATE.module.md`) and group happy-path "Behaviour" bullets by flow. Backend behavior belongs in the `my-family-app-be` specs. Scaffold UI E2E folders with `pnpm e2e:new <module>`.
 
-**Every spec hits the real backend — there is no `page.route()` mocking.** This only works because `SKIP_CAPTCHA_VERIFICATION=true` (see `src/lib/verify-captcha.ts`) is double-gated behind `NODE_ENV !== 'production'` and set in `.env.local`: the frontend still executes reCAPTCHA v3 and sends a token, but the backend's score check is skipped, so a headless browser's low bot-likelihood score never gets a real, correct login rejected. A branch a fresh sign-in cannot reach (a locked account, an inactive account, one restricted to specific modules) needs a **dedicated real test account** supplied via `.env.local` (see `.env.example`), read through `lockedCredentials()` / `inactiveCredentials()` / `restrictedCredentials()` in `e2e/shared/session.ts` — each returns `null` when unconfigured, and the test skips itself with a stated reason rather than fail or fall back to a fixture. **Accepted risk:** a wrong-password test spends one of the real five attempts the backend tracks and can lock the account after five in a row — that is the trade-off of a real backend, not a bug to fix.
+**Every spec hits the real backend.** Configure `SKIP_CAPTCHA_VERIFICATION=true` in the NestJS development backend for API sign-ins. Set `NEXT_PUBLIC_E2E_SKIP_CAPTCHA=true` in the frontend development environment for headless UI sign-ins. A branch a fresh sign-in cannot reach (a locked account, an inactive account, one restricted to specific modules) needs a **dedicated real test account** supplied via `.env.local` (see `.env.example`), read through `lockedCredentials()` / `inactiveCredentials()` / `restrictedCredentials()` in `e2e/shared/session.ts` — each returns `null` when unconfigured, and the test skips itself with a stated reason rather than fail or fall back to a fixture. **Accepted risk:** a wrong-password test spends one of the real five attempts the backend tracks and can lock the account after five in a row — that is the trade-off of a real backend, not a bug to fix.
 
 ### E2E Scenarios — Observe First, Then Assert
 
@@ -170,9 +164,9 @@ For UI modules, describe behavior in `docs/specs/<module>.md` (template: `docs/s
 
 - **Locators live in a page object**, one per module, using `page.getByTestId('<name>')` against a `data-testid` — not role/text. When markup, copy, or structure changes, one file changes and the locator itself keeps working. Add a missing `data-testid` in `src/` as a dev change, not a QA edit, unless explicitly authorized otherwise. Full rationale: `.claude/skills/e2e-module-testing/SKILL.md`.
 - **Read server-driven values from the response, don't hardcode them** — an attempts-remaining count or lockout duration should come from `page.waitForResponse(...)`'s actual body, asserted against dynamically.
-- **`src/app/api/auth/*` always answers HTTP 200** and carries the real status inside the envelope; `unwrapEnvelope()` in `src/lib/api.ts` throws off that field.
+- **`POST /api/auth/login` answers HTTP 200** and carries the real status inside the envelope; `unwrapEnvelope()` in `src/lib/api.ts` throws off that field.
 - **Locale comes from cookies, not the URL.** `src/proxy.ts` reads `preferredLanguage` then `NEXT_LOCALE`, defaults to `vi`, and rewrites any path whose prefix disagrees — `/en/login` without a cookie lands on `/vi/login`. Set it with `setLocaleCookie` in `e2e/shared/session.ts`.
-- **E2E is local-only and has no CI job — run `pnpm test:e2e` yourself before pushing.** Two reasons, either one sufficient: the captcha bypass in `src/lib/verify-captcha.ts` is double-gated on `NODE_ENV !== 'production'`, so it only works against `pnpm dev` (a CI job that built the app would have every sign-in rejected with `400 Captcha verification failed` — measured: it took the events suite from 40 passing to 4); and specs create, mutate and delete real Events through one shared real account, so two concurrent runs fight over it. `playwright.config.ts` therefore carries no CI branches, and **the `pnpm build && pnpm start` idea is closed — do not reintroduce it.**
+- **E2E is local-only and has no CI job — run `pnpm test:e2e` yourself before pushing.** Development browser sign-ins depend on the NestJS CAPTCHA configuration. Run one suite at a time because the specs share a real database and accounts.
 - **Local runs are capped at `workers: 2`.** Playwright's default is half your CPU cores; on a 16-core machine those 8 workers all paid `next dev`'s first-request route compile at once and starved data-dependent UI — a page's static shell rendered while its form body rendered nothing, so specs failed on controls that existed but never became enabled. Measured: 8 workers → 5 failed in 1.8min; 2 → 0 failed in 2.7min; 1 → 0 failed in 4.4min. `expect.timeout` is 10s to absorb the compile.
 
 **Testing a module behind auth** — a module spec starts the way a user does, so it covers the guard chain and the shell, not just the page. Harness: `e2e/shared/session.ts`; reference: `e2e/modules/user-settings/`.
@@ -286,22 +280,10 @@ import toast from 'react-hot-toast'; // WRONG
 
 ## Architecture
 
-First-party API request flow is Route Handler -> `src/server/modules/<domain>` service ->
-`src/server/layer-data/<domain>` repository contract/Drizzle adapter -> shared Drizzle client
--> Neon. Route Handlers own HTTP concerns; services own use cases; neither queries Drizzle
-directly. Compose with TypeScript factories, not NestJS. Drizzle schemas live in
-`src/server/drizzle/schema/` and migrations in
-`src/server/drizzle/migrations/`.
-
-Database workflow: `pnpm db:generate -- --name <short_snake_case_name>` creates new
-`YYYYMMDDHHmmss_<name>.sql` migrations with a UTC timestamp; review and commit schema,
-migration, snapshots, and journal together, then run `pnpm db:migrate`. Keep historical
-migration names unchanged. `pnpm db:check` validates migration history; CI checks generated
-migration drift. `pnpm db:seed` creates a local super admin from explicit `.env.local`
-credentials and must only target development. API workflow: update
-`src/server/openapi/contracts.ts`, run
-`pnpm openapi:generate` and `pnpm openapi:check`. Swagger is served at `/api/docs` and its
-generated source at `/api/openapi.json`. Full runbook: `src/server/README.md`.
+Browser API requests go through the Next.js proxy to the NestJS gateway in
+`my-family-app-be`. The gateway owns authorization, persistence, migrations and
+OpenAPI. Configure the backend origin using `API_BASE_URL`. Next.js appends
+`/api/v1` by default. The browser uses the same-origin `/api` prefix.
 
 ### Directory Structure
 
@@ -327,7 +309,7 @@ src/
 │   ├── request.ts
 │   └── navigation.ts                 # createNavigation — always import from here
 ├── lib/
-│   ├── api-client.ts
+│   ├── api.ts
 │   ├── get-error-message.ts          # BE error_code → translated string (errors namespace)
 │   └── utils.ts
 ├── messages/en.json, vi.json
@@ -631,13 +613,13 @@ Backend error codes live under the **`errors`** namespace and are resolved via `
 
 ## API Client
 
-`src/lib/api-client.ts` exports a single axios instance:
+`src/lib/api.ts` exports a single axios instance:
 
 | Instance | Base URL | When to use |
 |----------|----------|-------------|
 | `apiProxy` (named, only export) | `/api` | All API calls — auth (login, refresh-token, clear-cookies) and every other regular API call |
 
-**Browser API calls use same-origin Next.js routes by default.** A request either reaches a dedicated Route Handler that calls a first-party server module, or the existing catch-all proxy forwards a legacy endpoint to the external API. New first-party endpoints use the single `/api/v1/<domain>/...` namespace; do not add `/core`, `/etr`, or other service prefixes. Keep existing external proxy mappings only for endpoints that have not migrated. A few legacy realtime/upload flows still call `NEXT_PUBLIC_API_BASE_URL` directly; do not copy that pattern into new code.
+The browser calls `/api` on the same origin. Next.js forwards the cookie-based access token to the NestJS gateway as bearer authorization.
 
 ---
 

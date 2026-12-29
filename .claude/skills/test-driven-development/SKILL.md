@@ -32,8 +32,8 @@ adjusting the test scenario as understanding of the flow evolved. In practice th
 test drift to match whatever the code ended up doing, instead of staying an independent
 check written from the spec. Splitting authorship keeps the test honest: it is written from
 the approved module spec, not from reading the implementation that's supposed to satisfy it.
-Frontend specs live in `docs/specs/<feature>.md`; backend domain specs live beside the
-server module at `src/server/modules/<domain>/SPEC.md`.
+Frontend specs live in `docs/specs/<feature>.md`. Backend domain specs live in
+`my-family-app-be`.
 
 ## The New Flow
 
@@ -71,9 +71,7 @@ message and test work in the next. **Read the request, not the org chart:**
 | Implement a feature, fix a bug, change behaviour, refactor | **Dev role** | Source under `src/`, applicable spec | `tests/**/*.test.ts(x)`, `e2e/modules/**/*.spec.ts` |
 | Write/update test cases, add coverage, turn a spec into tests | **QA / Test role** | `tests/**/*.test.ts(x)`, `e2e/modules/**/*.spec.ts`, applicable spec | Implementation source under `src/` |
 
-For backend modules, QA may edit only `src/server/modules/<domain>/SPEC.md` when updating
-the behavior contract. This is the documentation exception to the rule that QA never edits
-implementation source under `src/`; QA still does not edit `.ts` or `.tsx` source files.
+QA may update the applicable spec when the approved behavior contract changes.
 
 If a request is ambiguous about which role applies, ask — don't default to "just do both."
 
@@ -103,10 +101,8 @@ same as authoring or editing them.
 
 ## QA / Test Role — Own Every Test Case, Don't Touch Implementation
 
-**Never edit implementation source under `src/` while acting as QA**, even a one-line fix
-that would make a test pass. The only `src/` exception is the backend module's
-`src/server/modules/<domain>/SPEC.md`, which QA may update as documentation when the
-behavior contract changes. If implementation is wrong, report it to dev.
+**Never edit implementation source under `src/` while acting as QA.** Report
+implementation issues to dev.
 
 - Write and maintain both tiers: Vitest unit/component tests under `tests/`, and Playwright
   E2E specs under `e2e/modules/<module>/` — see `.claude/skills/e2e-module-testing/SKILL.md`

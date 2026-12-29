@@ -1,5 +1,7 @@
 # Tasks: Multi-tenant foundation and Tenant Management
 
+> Historical implementation record. The API and database tooling moved to `my-family-app-be` during the [proxy cutover](nestjs-proxy-cutover.md).
+
 ## Status
 
 Approved task breakdown. Tenant seed defaults are `default` / `Default Tenant`; the

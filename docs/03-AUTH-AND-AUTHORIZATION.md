@@ -4,15 +4,14 @@
 
 | Token | Storage | Lifetime | Who sets it |
 |---|---|---|---|
-| Access Token (AT) | `accessToken` cookie (**httpOnly**, `samesite=lax`) | Short-lived (minutes) | Next.js route handler on login/refresh |
-| Refresh Token (RT) | `refreshToken` cookie (**httpOnly**, `samesite=strict`) | Long-lived (days) | Next.js route handler on login/refresh |
+| Access Token | `accessToken` cookie | 15 minutes | NestJS, relayed by Next.js |
+| Refresh Token | `refreshToken` cookie | Seven days | NestJS, relayed by Next.js |
 
-Both the AT and RT are **never readable by JavaScript (`httpOnly: true`)** — this completely prevents XSS token theft. The browser automatically sends the cookies to Next.js route handlers (`/api/*`) via `withCredentials: true`. The Next.js catch-all proxy (`src/app/api/[...path]/route.ts`) reads the `accessToken` cookie on the server and attaches `Authorization: Bearer <AT>` before forwarding to the real backend.
-
-This describes the current frontend/external-backend integration. The first-party auth
-API is planned but not implemented yet; its module contract is
-[`src/server/modules/auth/SPEC.md`](../src/server/modules/auth/SPEC.md). Update this page
-when the auth migration changes the token or cookie contract.
+Both cookies are httpOnly with path `/`. Login uses `SameSite=Strict`, while refresh
+uses `SameSite=Lax`. On HTTPS the frontend relays them with `Secure`. Next.js reads
+the access cookie and forwards its value as bearer authorization for business requests.
+NestJS validates the session and enforces permissions. Login also sets locale and
+appearance cookies, which are readable by the client.
 
 ## Route Guard (`src/proxy.ts`)
 
@@ -40,8 +39,8 @@ Response interceptor:
   1. Unwrap server envelope { status, message, error_code, data }
   2. If status >= 400 → resolve error_code via getErrorMessage() (errors i18n namespace)
      → show error toast → throw AxiosError
-  3. If 401 on a request (reactive refresh):
-     → call POST /api/auth/refresh-token once (Next.js server handles RT cookie & sets new AT cookie)
+  3. If 401 on a non-auth GET (reactive refresh):
+     → call POST /api/auth/refresh-token once (NestJS rotates both cookies through Next.js)
      → retry original request
   4. If refresh fails → clientLogout()
 
@@ -71,12 +70,12 @@ For persistent connections that connect directly to the backend gateway (Socket.
 
 | Instance | Export | Base URL | Use |
 |---|---|---|---|
-| `apiProxy` | named, only export | `/api` | Every API call — auth (login, refresh, clear-cookies, socket-token) and all other regular calls |
+| `apiProxy` | named | `/api` | Every API call — auth (login, refresh, clear-cookies, socket-token) and all other regular calls |
 
 `apiProxy` always routes through the Next.js server (`/api`), never straight to the backend — see the API Client section in `CLAUDE.md` for how the catch-all proxy forwards by module.
 
 ```ts
-import { apiProxy } from '@/lib/api-client';
+import { apiProxy } from '@/lib/api';
 
 export async function login(dto: LoginDto) {
   const { data } = await apiProxy.post<LoginResponse>('/auth/login', dto);

@@ -6,10 +6,8 @@ import { LoginPage } from './login.page';
 /**
  * Login — the happy path, against the real backend.
  *
- * `SKIP_CAPTCHA_VERIFICATION=true` in `.env.local` is what makes this reliable: the
- * frontend still executes reCAPTCHA v3 and sends a token, but the backend skips the score
- * check, which otherwise scores a headless/automated browser too low and rejects it —
- * see `src/lib/verify-captcha.ts`.
+ * In headless mode, Next.js sends an empty CAPTCHA token that the NestJS development
+ * backend can accept with `SKIP_CAPTCHA_VERIFICATION=true`.
  */
 
 test.describe('login flow', () => {
@@ -65,9 +63,10 @@ test.describe('login flow', () => {
     await page.waitForURL(/\/(vi|en)\/dashboards/, { timeout: 30_000 });
 
     // The real handler sets the cookies `src/proxy.ts` gates private routes on.
-    const cookieNames = (await page.context().cookies()).map((cookie) => cookie.name);
-    expect(cookieNames).toContain('accessToken');
-    expect(cookieNames).toContain('refreshToken');
+    expect(await page.context().cookies()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'accessToken', httpOnly: true }),
+      expect.objectContaining({ name: 'refreshToken', httpOnly: true }),
+    ]));
   });
 
   test('honours a redirectTo query parameter instead of the default dashboard', async ({

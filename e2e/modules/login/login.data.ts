@@ -1,7 +1,7 @@
 /**
  * Test data for the login module. Every spec here signs in against the real backend —
  * see `e2e/shared/session.ts` and `src/lib/verify-captcha.ts` for the
- * `SKIP_CAPTCHA_VERIFICATION` bypass that makes that reliable instead of flaky.
+ * NestJS development CAPTCHA bypass that makes that reliable instead of flaky.
  */
 import { primaryCredentials } from '../../shared/session';
 

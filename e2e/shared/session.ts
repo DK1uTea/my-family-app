@@ -5,10 +5,9 @@ import { LoginPage } from '../modules/login/login.page';
 /**
  * Authenticated-flow harness — hits the real backend, always. There is no mocked mode.
  *
- * This only works because `SKIP_CAPTCHA_VERIFICATION=true` is set in `.env.local` (see
- * `src/lib/verify-captcha.ts`): the frontend still executes reCAPTCHA and sends a token,
- * but the backend's score check is skipped, so real logins are not flaky against a
- * headless browser's low bot-likelihood score.
+ * The NestJS development backend must set `SKIP_CAPTCHA_VERIFICATION=true` to accept
+ * empty tokens for API sign-ins. Set `NEXT_PUBLIC_E2E_SKIP_CAPTCHA=true` in the frontend's
+ * local environment so UI sign-ins also submit an empty token.
  *
  * A module test starts the way a user does: sign in, get redirected, click into the
  * module from the sidebar. Nothing is short-circuited, so the test covers the guard
@@ -109,7 +108,7 @@ export async function authenticateViaApi(
   if (!body?.data?.accessToken) {
     throw new Error(
       `authenticateViaApi failed for ${credentials.email}: ${JSON.stringify(body)}\n` +
-        'Is SKIP_CAPTCHA_VERIFICATION=true set in .env.local?',
+        'Is SKIP_CAPTCHA_VERIFICATION=true set in the NestJS development environment?',
     );
   }
 }

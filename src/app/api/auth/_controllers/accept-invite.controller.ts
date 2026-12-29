@@ -10,7 +10,7 @@ export async function handleAcceptInvite(req: NextRequest) {
     const visitorId = req.headers.get("x-user-identifier");
     const locale = req.headers.get("x-lang");
 
-    const response = await fetch(`${API_URL}/user/accept-invite`, {
+    const response = await fetch(`${API_URL}/auth/accept-invite`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

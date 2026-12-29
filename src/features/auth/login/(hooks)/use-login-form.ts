@@ -10,7 +10,7 @@ import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
 import { useRouter } from "@/i18n/navigation";
 import { apiProxy } from "@/lib/api";
 import { getErrorMessage } from "@/lib/get-error-message";
-import { CAPTCHA_BYPASS_ENABLED } from "@/lib/verify-captcha";
+import { SKIP_CAPTCHA_TOKEN } from "../login-captcha";
 import { zEmail } from "@/shared/schemas";
 import type { AxiosError } from "axios";
 
@@ -55,7 +55,7 @@ export function useLoginForm() {
   const onSubmit = form.handleSubmit(async (data) => {
     let captchaToken = "";
 
-    if (!CAPTCHA_BYPASS_ENABLED) {
+    if (!SKIP_CAPTCHA_TOKEN) {
       let pollCount = 0;
       while (
         !executeRecaptchaRef.current &&

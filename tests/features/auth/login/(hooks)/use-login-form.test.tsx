@@ -7,7 +7,7 @@ const { post, replace, warning } = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/api', () => ({ apiProxy: { post } }));
-vi.mock('@/lib/verify-captcha', () => ({ CAPTCHA_BYPASS_ENABLED: true }));
+vi.mock('@/features/auth/login/login-captcha', () => ({ SKIP_CAPTCHA_TOKEN: true }));
 vi.mock('@/i18n/navigation', () => ({ useRouter: () => ({ replace }) }));
 vi.mock('react-google-recaptcha-v3', () => ({ useGoogleReCaptcha: () => ({ executeRecaptcha: undefined }) }));
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));

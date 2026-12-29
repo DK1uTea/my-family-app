@@ -1,5 +1,7 @@
 # Technical Plan: Multi-tenant foundation and Tenant Management
 
+> Historical implementation record. The API and database tooling moved to `my-family-app-be` during the [proxy cutover](nestjs-proxy-cutover.md).
+
 ## Status
 
 Approved for implementation. Use tenant ID `default` / name `Default Tenant`; assign

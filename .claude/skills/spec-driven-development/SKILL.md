@@ -83,8 +83,7 @@ REFRAMED:
 Keep the spec with the code it describes:
 
 - UI and frontend feature specs: `docs/specs/<feature-name>.md`.
-- Backend domain specs: `src/server/modules/<domain>/SPEC.md`, beside the module.
-- Cross-cutting backend architecture: `src/server/SPEC.md`.
+- Backend contracts live in `my-family-app-be`.
 
 Commit the spec alongside the implementation. For backend modules, `SPEC.md` is a
 documentation file colocated with source; it is not implementation code or a test file.
@@ -234,7 +233,7 @@ makes the next person's change safe.
 - [ ] Assumptions were listed and the human corrected or confirmed them
 - [ ] Vague requirements were reframed into testable criteria
 - [ ] The spec is saved in the correct home (UI: `docs/specs/`; backend domain:
-      `src/server/modules/<domain>/SPEC.md`; cross-cutting server: `src/server/SPEC.md`)
+      specs in `my-family-app-be`)
       and committed
 - [ ] In-scope **and** out-of-scope are both written down
 - [ ] Every behaviour bullet maps to a planned test

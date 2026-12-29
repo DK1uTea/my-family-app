@@ -22,8 +22,7 @@ architecture, the styling and i18n conventions, the defensive-data-rendering rul
 Test authorship is a role, not a step in the dev loop. **QA writes and maintains every
 test case — unit/component (Vitest) and E2E (Playwright) alike.** Dev implements against
 the approved module spec and **never creates, edits, or deletes a `*.test.ts(x)` or
-`*.spec.ts` file.** QA never edits implementation source under `src/`; backend module
-`src/server/modules/<domain>/SPEC.md` files are documentation and may be updated by QA. The two work in parallel off the
+`*.spec.ts` file.** QA never edits implementation source under `src/`. The two work in parallel off the
 same approved spec — dev does not wait for QA's test files to exist first.
 
 Which role applies depends on what the task asks for, not on who is typing — asked to
@@ -92,7 +91,7 @@ Dev and QA run in parallel off the same approved spec, not sequentially.
 
 | Stage | Skill | Gate before advancing |
 | ----- | ----- | --------------------- |
-| **SPEC** | `spec-driven-development` | Human-approved spec: UI `docs/specs/<feature>.md`; backend `src/server/modules/<domain>/SPEC.md` |
+| **SPEC** | `spec-driven-development` | Human-approved spec: UI `docs/specs/<feature>.md`; backend specs in `my-family-app-be` |
 | **DEV** (parallel with QA) | `test-driven-development` | `pnpm test`, `pnpm typecheck`, `pnpm lint` pass against existing QA test cases |
 | **QA** (parallel with DEV) | `test-driven-development`, `e2e-module-testing` | New/changed behaviour has QA-owned RED evidence against the pre-change baseline; unchanged refactors are reported accurately |
 | **VERIFY** | `browser-verification-playwright` | Console clean, both locales, `pnpm test:e2e` passes |
@@ -146,12 +145,6 @@ pnpm test:e2e:report      # open the last HTML report
 pnpm e2e:new <module>     # scaffold a module folder (--public for no-auth pages)
 
 pnpm test:all             # everything
-pnpm db:generate          # generate a Drizzle migration from schema changes
-pnpm db:migrate           # apply pending migrations to the configured database
-pnpm db:check             # check Drizzle migration history
-pnpm db:seed              # create the local super admin from .env.local credentials
-pnpm openapi:generate     # generate OpenAPI JSON from route contracts
-pnpm openapi:check        # verify route coverage and generated OpenAPI JSON
 ```
 
 This is a **pnpm** repo. Never guess `npm test` or `yarn test`.
@@ -196,7 +189,7 @@ optimizing for locking down working business behaviour with minimum maintenance 
 exhaustive UI coverage. Field-level validation and mapper guards belong in Vitest unit tests
 instead. For UI modules, describe behavior in `docs/specs/<module>.md` (template
 `docs/specs/_TEMPLATE.module.md`) and group happy-path behavior bullets by flow. Backend
-behavior belongs in `src/server/modules/<domain>/SPEC.md`. Scaffold UI E2E folders with
+behavior belongs in the `my-family-app-be` specs. Scaffold UI E2E folders with
 `pnpm e2e:new <module>`. Each flow spec creates
 whatever data it needs itself — never depend on another spec file's leftover state — and
 every flow spec authenticates via `resumeSessionAt`, except `login`'s own flow spec, which is
@@ -216,11 +209,10 @@ that. Adding a missing `data-testid` is a `src/` change for dev, not a QA edit, 
 manager explicitly authorizes crossing that line for a specific task.
 
 **Every spec hits the real backend — no `page.route()` mocking**, except simulating a
-network failure no real account can produce (never to fake a *successful* response). This
-relies on `SKIP_CAPTCHA_VERIFICATION=true` in `.env.local` (double-gated behind
-`NODE_ENV !== 'production'` in `src/lib/verify-captcha.ts`), which skips the backend's
-reCAPTCHA score check so a headless browser's low bot score never gets a real, correct
-login rejected. A branch a fresh sign-in cannot reach (locked account, inactive account,
+network failure no real account can produce (never to fake a *successful* response). Configure
+`SKIP_CAPTCHA_VERIFICATION=true` in the NestJS development backend for API sign-ins.
+Set `NEXT_PUBLIC_E2E_SKIP_CAPTCHA=true` in the frontend development environment for
+headless UI sign-ins. A branch a fresh sign-in cannot reach (locked account, inactive account,
 restricted permissions) needs a dedicated real account via `.env.local`, read through
 `lockedCredentials()` / `inactiveCredentials()` / `restrictedCredentials()` in
 `e2e/shared/session.ts` — each returns `null` and the test skips itself when unconfigured.
@@ -241,7 +233,7 @@ Reference: `e2e/modules/user-settings/`.
 
 Three traps that bite every newcomer:
 
-1. `src/app/api/auth/*` always answers **HTTP 200** with the real status inside the envelope.
+1. `POST /api/auth/login` answers **HTTP 200** with the real status inside the envelope.
 2. The **locale comes from cookies, not the URL**; without a locale cookie, the app defaults to `/vi/`.
 3. A real account with no `role.navbar` entries **hides every non-`alwaysShow` module** —
    the stores read `null` as "allow everything" but `[]` as "allow nothing". That's the app
@@ -259,23 +251,10 @@ before an MCP session. Every path needs its locale prefix: `/vi/login`, `/en/das
 
 ## Hard Constraints
 
-First-party API request flow is Route Handler -> `src/server/modules/<domain>` service ->
-`src/server/layer-data/<domain>` repository contract/Drizzle adapter -> shared Drizzle client
--> Neon. Route Handlers own HTTP concerns; services own use cases; neither queries Drizzle
-directly. Compose with TypeScript factories, not NestJS. Drizzle schemas live in
-`src/server/drizzle/schema/` and migrations in
-`src/server/drizzle/migrations/`.
-
-Use `pnpm db:generate -- --name <short_snake_case_name>` to create a migration named
-`YYYYMMDDHHmmss_<name>.sql` (UTC timestamp). Review and commit it with the schema, snapshots,
-and journal; keep historical filenames unchanged. Then run `pnpm db:migrate`.
-`pnpm db:check` validates migration history; CI checks schema drift. `pnpm db:seed` creates a
-local super admin from explicit `.env.local` credentials; target development only. For API
-changes, update `src/server/openapi/contracts.ts` and run
-`pnpm openapi:generate` then `pnpm openapi:check`. `pnpm db:push` is for prototyping only.
-Full instructions: `src/server/README.md`. API docs are at
-
-`/api/docs`; the OpenAPI source endpoint is `/api/openapi.json`.
+Browser API requests go through the Next.js proxy to the NestJS gateway in
+`my-family-app-be`. The gateway owns authorization, persistence, migrations and
+OpenAPI. Configure the backend origin using `API_BASE_URL`. Next.js appends
+`/api/v1` by default. The browser uses the same-origin `/api` prefix.
 
 The full list is in `CLAUDE.md`. These are the ones that break the build or the app:
 

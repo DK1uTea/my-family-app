@@ -1,137 +1,82 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const { findProfileById, login, verifyAccessToken, verifyCaptcha } = vi.hoisted(() => ({
-  findProfileById: vi.fn(),
-  login: vi.fn(),
-  verifyAccessToken: vi.fn(),
-  verifyCaptcha: vi.fn(),
-}));
-
-vi.mock('@/lib/verify-captcha', () => ({ verifyCaptcha }));
-vi.mock('@/server/modules/auth', () => ({
-  authService: { login },
-  verifyAccessToken,
-}));
-vi.mock('@/server/modules/users', () => ({ usersService: { findProfileById } }));
-
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handleLogin } from '@/app/api/auth/_controllers/login.controller';
 
-function request(body: unknown, headers: Record<string, string> = {}) {
-  return new NextRequest('http://localhost/api/auth/login', {
+const payload = { email: 'adult@example.test', password: 'secret', rememberMe: true, captchaToken: 'captcha' };
+const tokens = { accessToken: 'access-token', refreshToken: 'refresh-token' };
+
+function request(protocol = 'http', headers: Record<string, string> = {}) {
+  return new NextRequest(`${protocol}://localhost/api/auth/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...headers },
-    body: JSON.stringify(body),
+    body: JSON.stringify(payload),
   });
 }
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe('login controller', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    verifyCaptcha.mockResolvedValue(true);
-  });
+  it.each([
+    ['AUTH_LOGIN_MISSING_CREDENTIALS', 400, {}],
+    ['AUTH_CAPTCHA_FAILED', 400, {}],
+    ['AUTH.LOGIN.ACCOUNT_LOCKED', 423, { attemptsRemaining: 0, loginBlockDuration: 900 }],
+  ])('preserves the HTTP 200 login envelope for %s', async (errorCode, status, details) => {
+    const envelope = { status, message: errorCode, error_code: errorCode, ...details };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(envelope)));
 
-  it('preserves the HTTP 200 validation envelope when credentials are missing', async () => {
-    const response = await handleLogin(request({ email: 'adult@example.test' }));
-
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      status: 400,
-      message: 'AUTH_LOGIN_MISSING_CREDENTIALS',
-      error_code: 'AUTH_LOGIN_MISSING_CREDENTIALS',
-    });
-    expect(login).not.toHaveBeenCalled();
-  });
-
-  it('returns the captcha failure envelope without attempting login', async () => {
-    verifyCaptcha.mockResolvedValue(false);
-
-    const response = await handleLogin(request({
-      email: 'adult@example.test',
-      password: 'secret',
-      captchaToken: 'bad-token',
-    }));
+    const response = await handleLogin(request());
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      status: 400,
-      message: 'AUTH_CAPTCHA_FAILED',
-      error_code: 'AUTH_CAPTCHA_FAILED',
-    });
-    expect(login).not.toHaveBeenCalled();
+    await expect(response.json()).resolves.toEqual(envelope);
   });
 
-  it('returns login failure metadata inside the HTTP 200 envelope', async () => {
-    login.mockResolvedValue({
-      success: false,
-      status: 423,
-      errorCode: 'AUTH.LOGIN.ACCOUNT_LOCKED',
-      attemptsRemaining: 0,
-      loginBlockDuration: 900,
-      message: 'Account locked',
-    });
+  it.each([
+    ['http', {}, false],
+    ['https', {}, true],
+    ['http', { 'x-forwarded-proto': 'https' }, true],
+  ] as const)('relays all five cookies with the client-facing security attributes (%s, %j)', async (protocol, proxyHeaders, secure) => {
+    const headers = new Headers();
+    headers.append('set-cookie', 'accessToken=access-token; Path=/; HttpOnly; Secure; SameSite=Strict');
+    headers.append('set-cookie', 'refreshToken=refresh-token; Domain=backend.test; Path=/; HttpOnly; Secure; SameSite=Strict');
+    headers.append('set-cookie', 'preferredLanguage=en; Path=/; SameSite=Strict');
+    headers.append('set-cookie', 'NEXT_LOCALE=en; Path=/; Expires=Wed, 21 Oct 2037 07:28:00 GMT');
+    headers.append('set-cookie', 'appearance=dark; Path=/; SameSite=Lax');
+    const result = { status: 203, message: 'AUTH_PASSWORD_CHANGE_REQUIRED', data: tokens };
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(result, { headers }));
+    vi.stubGlobal('fetch', fetchMock);
 
-    const response = await handleLogin(request({
-      email: 'adult@example.test',
-      password: 'wrong',
-      captchaToken: 'valid-token',
-    }));
-
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      status: 423,
-      message: 'AUTH.LOGIN.ACCOUNT_LOCKED',
-      error_code: 'AUTH.LOGIN.ACCOUNT_LOCKED',
-      attemptsRemaining: 0,
-      loginBlockDuration: 900,
-    });
-  });
-
-  it('uses a translation key for unexpected login errors while preserving HTTP 200', async () => {
-    const response = await handleLogin(new NextRequest('http://localhost/api/auth/login', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{',
-    }));
-
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      status: 500, message: 'INTERNAL_SERVER_ERROR', error_code: 'INTERNAL_SERVER_ERROR',
-    });
-  });
-
-  it('sets authentication and profile preference cookies after successful login', async () => {
-    login.mockResolvedValue({
-      success: true,
-      status: 200,
-      message: 'OK',
-      data: { accessToken: 'access-token', refreshToken: 'refresh-token' },
-    });
-    verifyAccessToken.mockResolvedValue({ sub: 'user-1' });
-    findProfileById.mockResolvedValue({
-      preferences: { preferredLanguage: 'en', appearance: 'dark' },
-    });
-
-    const response = await handleLogin(request({
-      email: 'adult@example.test',
-      password: 'secret',
-      rememberMe: true,
-      captchaToken: 'valid-token',
-    }, {
+    const response = await handleLogin(request(protocol, {
+      ...proxyHeaders,
       'user-agent': 'qa-browser',
       'x-forwarded-for': '203.0.113.7, 10.0.0.1',
+      'cookie': 'appearance=light',
     }));
 
     expect(response.status).toBe(200);
-    expect(login).toHaveBeenCalledWith({
-      email: 'adult@example.test',
-      password: 'secret',
-      rememberMe: true,
-      userAgent: 'qa-browser',
-      clientIp: '203.0.113.7',
-    });
-    expect(response.cookies.get('accessToken')?.value).toBe('access-token');
-    expect(response.cookies.get('refreshToken')?.value).toBe('refresh-token');
-    expect(response.cookies.get('preferredLanguage')?.value).toBe('en');
-    expect(response.cookies.get('NEXT_LOCALE')?.value).toBe('en');
-    expect(response.cookies.get('appearance')?.value).toBe('dark');
+    await expect(response.json()).resolves.toEqual(result);
+    const [url, forwarded] = fetchMock.mock.calls[0];
+    expect(url).toMatch(/\/api\/v1\/auth\/login$/);
+    expect(new Headers(forwarded.headers).get('user-agent')).toBe('qa-browser');
+    expect(new Headers(forwarded.headers).get('x-forwarded-for')).toBe('203.0.113.7, 10.0.0.1');
+    expect(new Headers(forwarded.headers).get('cookie')).toBe('appearance=light');
+    expect(await new Response(forwarded.body).json()).toEqual(payload);
+    const cookies = response.headers.getSetCookie();
+    expect(cookies.map((cookie) => cookie.split(';')[0])).toEqual([
+      'accessToken=access-token', 'refreshToken=refresh-token', 'preferredLanguage=en',
+      'NEXT_LOCALE=en', 'appearance=dark',
+    ]);
+    for (const cookie of cookies) expect(cookie.includes('; Secure')).toBe(secure);
+    for (const cookie of cookies.slice(0, 2)) expect(cookie).toContain('; HttpOnly');
+    expect(cookies[1]).not.toContain('Domain=');
+    expect(cookies[3]).toContain('Expires=Wed, 21 Oct 2037 07:28:00 GMT');
+  });
+
+  it('uses the HTTP 200 envelope when the gateway cannot be reached', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('unavailable')));
+
+    const response = await handleLogin(request());
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ status: 502, error_code: 'BACKEND_UNREACHABLE' });
   });
 });

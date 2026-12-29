@@ -1,10 +1,19 @@
-# Build docker
-```
-docker build --build-arg NEXT_PUBLIC_API_BASE_URL= --build-arg NEXT_PUBLIC_API_VERSION= --build-arg NEXT_PUBLIC_IMAGE_HOST= --build-arg NEXT_PUBLIC_VERSION= --build-arg NEXT_PUBLIC_RECAPTCHA_SITE_KEY= \
-  -t ft-my-family-app .
+# Build and run the frontend container
+
+Build with the public settings required by your deployment.
+
+```sh
+docker build --build-arg NEXT_PUBLIC_RECAPTCHA_SITE_KEY=your-public-site-key \
+  --build-arg NEXT_PUBLIC_API_VERSION=v1 -t my-family-app-fe .
 ```
 
-# Run docker
+Supply the NestJS origin through `API_BASE_URL` at runtime. In production, serve the
+frontend through HTTPS and set `ALLOWED_DOMAINS` to the frontend hostname.
+
+```sh
+docker run -e API_BASE_URL=https://api.example.com -e ALLOWED_DOMAINS=family.example.com \
+  -p 3000:3000 my-family-app-fe
 ```
-docker run -e RECAPTCHA_SECRET_KEY= -p 3000:3000 ft-my-family-app
-```
+
+When NestJS runs on the Docker Desktop host, use
+`API_BASE_URL=http://host.docker.internal:3001`.

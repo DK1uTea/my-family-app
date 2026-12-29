@@ -89,7 +89,7 @@ async function fetchUserPreferences(req: NextRequest, accessToken?: string): Pro
   if (!accessToken) return {};
 
   try {
-    const response = await fetch(`${API_URL}/user/me`, {
+    const response = await fetch(`${API_URL}/users/me`, {
       headers: {
         Authorization: `Bearer ${accessToken}`,
         'x-lang': getPathLocale(req.nextUrl.pathname) ?? getPreferredLocale(req),

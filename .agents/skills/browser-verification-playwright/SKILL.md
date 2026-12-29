@@ -137,10 +137,8 @@ Then `pnpm test:e2e <module>` and show the output.
 
 ## No mocking — hit the real backend
 
-This repo's E2E suite calls the real API in every spec; there is no `page.route()` layer.
-`SKIP_CAPTCHA_VERIFICATION=true` (see `src/lib/verify-captcha.ts`) is what makes real
-sign-ins reliable instead of flaky — without it, reCAPTCHA v3 scores a headless browser too
-low and the backend rejects real, correct logins.
+This repo's E2E suite calls the real API through Next.js.
+Configure `SKIP_CAPTCHA_VERIFICATION=true` in the NestJS development backend for API sign-ins. Set `NEXT_PUBLIC_E2E_SKIP_CAPTCHA=true` in the frontend development environment for headless UI sign-ins.
 
 **A branch you cannot reproduce with a fresh sign-in needs a dedicated real account, not a
 mock.** A locked account, an inactive account, one restricted to specific modules — get
@@ -229,13 +227,8 @@ never sent.
 The fix is `workers: 2` locally in `playwright.config.ts`, plus `expect.timeout: 10_000` to
 absorb the compile.
 
-**A prebuilt server is not an option, so do not "optimise" this back.** The login bypass in
-`src/lib/verify-captcha.ts` is double-gated on `NODE_ENV !== 'production'` *and*
-`SKIP_CAPTCHA_VERIFICATION=true`, by design so no runtime env var can enable it in a real
-deployment. `pnpm start` builds with `NODE_ENV=production`, closing that gate, and every
-sign-in then fails `400 {"message":["Captcha verification failed"]}` — reCAPTCHA v3 scores
-headless traffic below 0.5. Measured 2026-07-30: it took the events suite from 40 passing
-to 4.
+Use `pnpm dev` for Playwright. Set the CAPTCHA options on the frontend and the
+NestJS development backend before signing in.
 
 If a spec fails only under parallel workers and passes at `--workers=1`, suspect this before
 you suspect the app.

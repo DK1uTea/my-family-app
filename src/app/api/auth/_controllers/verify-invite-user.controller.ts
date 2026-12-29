@@ -10,7 +10,7 @@ export async function handleVerifyInviteUser(req: NextRequest) {
     const visitorId = req.headers.get("x-user-identifier");
     const locale = req.headers.get("x-lang");
 
-    const response = await fetch(`${API_URL}/user/verify-invite-user`, {
+    const response = await fetch(`${API_URL}/auth/verify-invite-user`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
