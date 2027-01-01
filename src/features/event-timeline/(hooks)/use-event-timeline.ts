@@ -6,8 +6,8 @@ import type { PaginationType } from '@/shared/types/pagination-type'
 
 export type EventParticipant = {
   id: string
-  firstName: string
-  lastName: string
+  firstName?: string | null
+  lastName?: string | null
   email: string
 }
 
@@ -59,6 +59,7 @@ export function useEventParticipants(enabled: boolean) {
   return useQuery({
     queryKey: eventParticipantsQueryKey,
     enabled,
+    throwOnError: false,
     queryFn: async () => {
       const response = await apiProxy.get<{ data: { items: EventParticipant[] } }>(
         '/event-timeline/participants',

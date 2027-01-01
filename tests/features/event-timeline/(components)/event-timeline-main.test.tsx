@@ -83,6 +83,10 @@ describe("EventTimelineMain", () => {
   });
 
   it("restores the view from the URL and updates it without changing the page", async () => {
+    const matchMedia = window.matchMedia;
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...matchMedia(query), matches: query === "(prefers-reduced-motion: reduce)",
+    }));
     mocks.eventsQuery = { data: { items: [event] }, isLoading: false, isError: false };
     const user = userEvent.setup();
     const onUrlUpdate = vi.fn();
@@ -179,6 +183,9 @@ describe("EventTimelineMain", () => {
 
     expect(await screen.findByText(messages.eventTimeline.thumbnailLinkInvalid)).toHaveAttribute("role", "alert");
     expect(screen.getByText(messages.eventTimeline.albumLinksInvalid)).toHaveAttribute("role", "alert");
+    expect(screen.getByLabelText(messages.eventTimeline.albumLinks)).toHaveAccessibleDescription(
+      `${messages.eventTimeline.albumLinksHint} ${messages.eventTimeline.albumLinksInvalid}`,
+    );
     expect(mocks.postEvent).not.toHaveBeenCalled();
   });
 

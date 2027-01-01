@@ -28,6 +28,9 @@ tenant headers.
 - A responsive SearchFilterBar exposes a flexible-width search field and Newest/Oldest
   sort filter. Changing search or sort resets the page to 1 and updates URL state.
 - A paginated table shows tenant ID, name, description, status, created date, and a row OptionMenu.
+- `tenant-management.create` gates both Add tenant buttons. The row menu shows Edit only
+  with `tenant-management.edit` and Activate or Deactivate only with `tenant-management.status`.
+  The row menu is hidden when the user has neither row-action permission.
 - Add Tenant opens an accessible Sheet with labeled name and optional description fields.
   Each field has a localized placeholder, and the backend generates the tenant ID.
   Successful create closes the Sheet and refreshes the list.

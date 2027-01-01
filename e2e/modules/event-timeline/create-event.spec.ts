@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { dayjs, nowUtc } from '@/lib/date-utils';
 import { resumeSessionAt } from '../../shared/session';
 import { EventTimelinePage } from './event-timeline.page';
 
@@ -7,10 +8,17 @@ test('create event', async ({ page }) => {
   const timeline = new EventTimelinePage(page);
   await expect(timeline.heading).toBeVisible();
 
-  const membersResponse = await page.request.get('/api/event-timeline/participants');
+  const [membersResponse, eventsResponse] = await Promise.all([
+    page.request.get('/api/event-timeline/participants'),
+    page.request.get('/api/event-timeline/events?page=1&limit=10'),
+  ]);
   await expect(membersResponse).toBeOK();
+  await expect(eventsResponse).toBeOK();
   const { data } = await membersResponse.json();
   expect(Array.isArray(data?.items) && data.items.length > 0).toBe(true);
+  const { data: events } = await eventsResponse.json();
+  const latestDate = Array.isArray(events?.items) ? events.items[0]?.eventDate : undefined;
+  const date = latestDate ? dayjs.utc(latestDate).add(1, 'day') : dayjs.utc(nowUtc());
 
   await timeline.createEventButton.click();
   await timeline.submitCreateButton().click();
@@ -19,7 +27,7 @@ test('create event', async ({ page }) => {
 
   const title = `Timeline QA ${crypto.randomUUID()}`;
   await timeline.eventTitleInput().fill(title);
-  await timeline.eventDateInput().fill('2026-11-14');
+  await timeline.eventDateInput().fill(date.format('YYYY-MM-DD'));
   await timeline.participantCheckbox(data.items[0].id).check();
   const posted = page.waitForResponse((response) =>
     new URL(response.url()).pathname === '/api/event-timeline/events' &&

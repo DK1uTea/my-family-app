@@ -38,11 +38,12 @@ type UserStore = {
   setDateFormat: (dateFormat: DateFormat) => void;
   setPermissions: (permissions: string[]) => void;
   setNavbar: (navbar: string[]) => void;
+  reset: () => void;
 };
 
 export const DEFAULT_CURRENCY: Currency = { code: "VND", symbol: "₫" };
 
-export const useUserStore = create<UserStore>((set) => ({
+export const useUserStore = create<UserStore>((set, _get, store) => ({
   user: {},
   preferences: {
     currency: DEFAULT_CURRENCY,
@@ -61,14 +62,16 @@ export const useUserStore = create<UserStore>((set) => ({
     set((s) => ({ preferences: { ...s.preferences, dateFormat } })),
   setPermissions: (permissions) => set({ permissions }),
   setNavbar: (navbar) => set({ navbar }),
+  reset: () => set(store.getInitialState()),
 }));
 
 export function useHasPermission(keys: string | string[]): boolean {
   return useUserStore((state) => {
-    if (state.permissions === null) return true;
-    if (state.permissions.includes('*')) return true;
+    const permissions = state.permissions;
+    if (permissions === null) return false;
+    if (permissions.includes('*')) return true;
     const required = Array.isArray(keys) ? keys : [keys];
-    return required.some((key) => state.permissions?.includes(key));
+    return required.some((key) => permissions.includes(key));
   });
 }
 

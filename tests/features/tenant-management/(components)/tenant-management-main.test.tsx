@@ -105,8 +105,16 @@ describe('TenantManagementMain', () => {
     useUserStore.getState().setPermissions([PermissionKey.TenantManagement.Read])
     renderMain()
 
-    expect(screen.queryByRole('button', { name: messages.tenantManagement.add })).not.toBeInTheDocument()
+    expect(screen.queryAllByRole('button', { name: messages.tenantManagement.add })).toHaveLength(0)
     expect(screen.queryByRole('button', { name: 'Actions for North Family' })).not.toBeInTheDocument()
+  })
+
+  it('shows both create actions in the empty state with the create permission', () => {
+    mocks.empty = true
+    useUserStore.getState().setPermissions([PermissionKey.TenantManagement.Read, PermissionKey.TenantManagement.Create])
+    renderMain()
+
+    expect(screen.getAllByRole('button', { name: messages.tenantManagement.add })).toHaveLength(2)
   })
 
   it.each([

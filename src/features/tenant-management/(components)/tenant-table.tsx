@@ -1,18 +1,19 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import { Building2, Pencil, Power } from 'lucide-react'
+import { Building2 } from 'lucide-react'
 import { formatDate } from '@/lib/date-utils'
 import { Badge } from '@/shared/components/ui/badge'
 import { Button } from '@/shared/components/ui/button'
-import { OptionMenu } from '@/shared/components/ui/option-menu'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from '@/shared/components/ui/empty'
 import { Pagination } from '@/shared/components/ui/pagination'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/components/ui/select'
-import { Skeleton } from '@/shared/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/components/ui/table'
 import type { PaginationType } from '@/shared/types/pagination-type'
 import { useDateFormat } from '@/shared/stores/use-user-store'
 import type { Tenant } from '../(hooks)/use-tenants'
+import { TenantRowActions } from './tenant-row-actions'
+import { TenantTableSkeleton } from './tenant-table-skeleton'
 
 type Props = {
   tenants?: Tenant[]
@@ -24,30 +25,9 @@ type Props = {
   busy: boolean
   onPageChange: (page: number) => void
   onLimitChange: (limit: number) => void
-  onEdit: (tenant: Tenant) => void
-  onStatus: (tenant: Tenant) => void
-  onAdd: () => void
-}
-
-const TABLE_COLUMNS = [
-  'id',
-  'name',
-  'description',
-  'status',
-  'createdAt',
-  'actions',
-] as const
-
-function TenantTableLoadingRows() {
-  return Array.from({ length: 5 }, (_, row) => (
-    <TableRow key={row} aria-hidden="true">
-      {TABLE_COLUMNS.map((column) => (
-        <TableCell key={column}>
-          <Skeleton className={column === 'actions' ? 'size-8' : 'h-5 w-full max-w-40'} />
-        </TableCell>
-      ))}
-    </TableRow>
-  ))
+  onEdit?: (tenant: Tenant) => void
+  onStatus?: (tenant: Tenant) => void
+  onAdd?: () => void
 }
 
 export function TenantTable({
@@ -68,6 +48,8 @@ export function TenantTable({
   const dateFormat = useDateFormat()
   const rows = Array.isArray(tenants) ? tenants : []
   const totalPages = pagination?.totalPages ?? 0
+  const hasActions = Boolean(onEdit || onStatus)
+  const columnCount = hasActions ? 6 : 5
 
   return (
     <div className="space-y-4">
@@ -85,16 +67,16 @@ export function TenantTable({
               <TableHead>{t('descriptionField')}</TableHead>
               <TableHead>{t('status')}</TableHead>
               <TableHead>{t('createdAt')}</TableHead>
-              <TableHead className="w-16">
+              {hasActions ? <TableHead className="w-16">
                 <span className="sr-only">{t('actions')}</span>
-              </TableHead>
+              </TableHead> : null}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {isLoading ? <TenantTableLoadingRows /> : null}
+            {isLoading ? <TenantTableSkeleton hasActions={hasActions} /> : null}
             {isError ? (
               <TableRow>
-                <TableCell colSpan={TABLE_COLUMNS.length}>
+                <TableCell colSpan={columnCount}>
                   <p role="alert" className="py-8 text-center text-destructive">
                     {t('loadError')}
                   </p>
@@ -103,21 +85,19 @@ export function TenantTable({
             ) : null}
             {!isLoading && !isError && rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={TABLE_COLUMNS.length}>
-                  <div className="flex min-h-56 flex-col items-center justify-center gap-3 px-4 text-center">
-                    <div className="rounded-full bg-muted p-3">
-                      <Building2 aria-hidden="true" />
-                    </div>
-                    <div>
-                      <h2 className="font-medium">{t('emptyTitle')}</h2>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {t('emptyDescription')}
-                      </p>
-                    </div>
-                    <Button type="button" onClick={onAdd}>
+                <TableCell colSpan={columnCount}>
+                  <Empty className="min-h-56">
+                    <EmptyMedia>
+                      <Building2 aria-hidden="true" className="size-12 text-primary opacity-40" />
+                    </EmptyMedia>
+                    <EmptyHeader>
+                      <h2 className="text-lg font-semibold">{t('emptyTitle')}</h2>
+                      <EmptyDescription>{t('emptyDescription')}</EmptyDescription>
+                    </EmptyHeader>
+                    {onAdd ? <Button type="button" onClick={onAdd}>
                       {t('add')}
-                    </Button>
-                  </div>
+                    </Button> : null}
+                  </Empty>
                 </TableCell>
               </TableRow>
             ) : null}
@@ -142,28 +122,9 @@ export function TenantTable({
                     <TableCell>
                       {formatDate(tenant.createdAt, dateFormat)}
                     </TableCell>
-                    <TableCell>
-                      <OptionMenu
-                        triggerLabel={t('rowActions', { name: tenant.name })}
-                        items={[
-                          {
-                            key: 'edit',
-                            label: t('edit'),
-                            icon: <Pencil aria-hidden="true" />,
-                            onClick: () => onEdit(tenant),
-                          },
-                          {
-                            key: 'status',
-                            label: t(
-                              tenant.isActive ? 'deactivate' : 'activate',
-                            ),
-                            icon: <Power aria-hidden="true" />,
-                            onClick: () => onStatus(tenant),
-                            disabled: busy,
-                          },
-                        ]}
-                      />
-                    </TableCell>
+                    {hasActions ? <TableCell>
+                      <TenantRowActions tenant={tenant} busy={busy} onEdit={onEdit} onStatus={onStatus} />
+                    </TableCell> : null}
                   </TableRow>
                 ))
               : null}

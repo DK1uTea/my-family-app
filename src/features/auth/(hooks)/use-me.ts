@@ -9,7 +9,7 @@ import { apiProxy, clientLogout } from "@/lib/api";
 import { setLocale, type AppLocale } from "@/lib/locale";
 import { type Appearance, useUserStore } from "@/shared/stores/use-user-store";
 import type { DateFormat } from "@/lib/date-utils";
-import { getErrorStatus, isMaintenanceStatus } from "@/lib/get-error-status";
+import { getErrorStatus } from "@/lib/get-error-status";
 
 type MeData = {
   id: string;
@@ -56,8 +56,11 @@ export function useMe() {
     staleTime: 1000 * 60 * 5,
   });
 
+  const status = getErrorStatus(query.error);
+  const isUnauthorized = query.isError && status === 401;
+
   useEffect(() => {
-    if (query.data) {
+    if (query.isSuccess && query.data) {
       if (
         !query.dataUpdatedAt ||
         lastAppliedPreferencesAt.current === query.dataUpdatedAt
@@ -82,24 +85,22 @@ export function useMe() {
           symbol: settings?.currency === "VND" || !settings?.currency ? "₫" : settings.currency === "EUR" ? "€" : settings.currency,
         },
       });
-      setPermissions(Array.isArray(role?.permissions) ? role.permissions : []);
       setNavbar(Array.isArray(role?.navbar) ? role.navbar : []);
       setLocale(preferredLanguage);
       setAppearance(appearance);
       setTheme(appearance);
+      setPermissions(Array.isArray(role?.permissions) ? role.permissions : []);
     }
-  }, [query.data, query.dataUpdatedAt, setTheme, setUser, setPreferences, setPermissions, setNavbar]);
-
-  const status = getErrorStatus(query.error);
+  }, [query.isSuccess, query.data, query.dataUpdatedAt, setTheme, setUser, setPreferences, setPermissions, setNavbar]);
 
   useEffect(() => {
-    if (query.isError && status === 401) {
+    if (isUnauthorized) {
       toast.error(t("sessionExpired"));
-      clientLogout();
+      void clientLogout();
     }
-  }, [query.isError, status, t]);
+  }, [isUnauthorized, t]);
 
-  return { ...query, isMaintenance: query.isError && isMaintenanceStatus(status) };
+  return { ...query, isUnauthorized, isMaintenance: query.isError && status !== undefined && status >= 500 };
 }
 
 function normalizeLocale(locale: string | null | undefined): AppLocale {

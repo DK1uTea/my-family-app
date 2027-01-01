@@ -71,6 +71,22 @@ describe('client session recovery', () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
+  it('leaves a rejected login envelope to the login form without refreshing or logging out', async () => {
+    const { apiProxy } = await import('@/lib/api')
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => ({
+      ...response(config, 401, 200), data: { status: 401, error_code: 'WRONG_PASSWORD' },
+    }))
+    apiProxy.defaults.adapter = adapter
+    const quiet = { _skipToast: true } as object
+
+    await expect(apiProxy.post('/auth/login', {}, quiet)).rejects.toMatchObject({
+      response: { status: 401, data: { error_code: 'WRONG_PASSWORD' } },
+    })
+    expect(adapter).toHaveBeenCalledOnce()
+    expect(assign).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
   it.each([true, false])('logs out when refresh fails or a retried mutation still returns 401 (refresh succeeds: %s)', async (refreshSucceeds) => {
     const { apiProxy } = await import('@/lib/api')
     const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => {

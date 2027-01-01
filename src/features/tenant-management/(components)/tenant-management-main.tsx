@@ -6,6 +6,8 @@ import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { SearchFilterBar } from '@/shared/components/common/search-filter-bar'
 import { Button } from '@/shared/components/ui/button'
+import { PermissionKey } from '@/shared/constants/permissions'
+import { useHasPermission } from '@/shared/stores/use-user-store'
 import { TenantFormSheet } from './tenant-form-sheet'
 import { TenantTable } from './tenant-table'
 import { useTenantsFilter } from '../(hooks)/use-tenants-filter'
@@ -24,6 +26,9 @@ type DialogState = {
 
 export function TenantManagementMain() {
   const t = useTranslations('tenantManagement')
+  const canCreate = useHasPermission(PermissionKey.TenantManagement.Create)
+  const canEdit = useHasPermission(PermissionKey.TenantManagement.Edit)
+  const canChangeStatus = useHasPermission(PermissionKey.TenantManagement.Status)
   const {
     query,
     sortFilter,
@@ -64,6 +69,7 @@ export function TenantManagementMain() {
 
   function submitTenant(values: TenantFormValues) {
     if (dialog.mode === 'create') {
+      if (!canCreate) return
       createTenant.mutate(values, {
         onSuccess: () => {
           closeDialog(false)
@@ -73,7 +79,7 @@ export function TenantManagementMain() {
       return
     }
 
-    if (!dialog.tenant) return
+    if (!canEdit || !dialog.tenant) return
 
     updateTenant.mutate(
       {
@@ -91,6 +97,7 @@ export function TenantManagementMain() {
   }
 
   function toggleTenantStatus(tenant: Tenant) {
+    if (!canChangeStatus) return
     const mutation = tenant.isActive ? deactivateTenant : activateTenant
     const successMessage = tenant.isActive ? 'deactivated' : 'activated'
 
@@ -111,14 +118,14 @@ export function TenantManagementMain() {
           </h1>
           <p className="mt-1 text-muted-foreground">{t('description')}</p>
         </div>
-        <Button
+        {canCreate ? <Button
           type="button"
           data-testid="tenant-add-button"
           onClick={openCreateDialog}
         >
           <Plus data-icon="inline-start" aria-hidden="true" />
           {t('add')}
-        </Button>
+        </Button> : null}
       </header>
 
       <section aria-label={t('title')} className="space-y-4">
@@ -144,14 +151,14 @@ export function TenantManagementMain() {
           busy={busy}
           onPageChange={onPageChange}
           onLimitChange={onLimitChange}
-          onEdit={openEditDialog}
-          onStatus={toggleTenantStatus}
-          onAdd={openCreateDialog}
+          onEdit={canEdit ? openEditDialog : undefined}
+          onStatus={canChangeStatus ? toggleTenantStatus : undefined}
+          onAdd={canCreate ? openCreateDialog : undefined}
         />
       </section>
 
       <TenantFormSheet
-        open={dialog.open}
+        open={dialog.open && (dialog.mode === 'create' ? canCreate : canEdit)}
         mode={dialog.mode}
         initial={dialog.tenant}
         busy={busy}

@@ -17,7 +17,7 @@ Child retains read access without create permission. APIs derive tenant scope fr
 authenticated actor and enforce `event-timeline.read` or `event-timeline.create` server-side,
 including direct requests that bypass the UI. Initial event dates are calendar dates,
 locations are free text, and Google Drive URLs are stored as references only. OAuth, Drive
-validation/sharing, automatic covers, media listing, edits and deletes are later scope and
+validation/sharing, automatic covers, media listing and deletes are later scope and
 need a separate approved spec before implementation.
 
 The timeline supports vertical and horizontal layouts through the URL query param `view`
@@ -34,3 +34,9 @@ replaces participant associations atomically, preserves album links, and scopes 
 participants to the authenticated tenant. Album links are read-only in the edit form; edits
 do not inspect Drive links or synchronize Drive permissions. The contract is in the phase 2
 section of `docs/specs/event-timeline.md`.
+
+The open edit form retains entered values when the details of the same event refetch.
+If the participant picker fails to load, retry it from the form before submitting.
+Create and edit keep the form open on failure and show the localized backend error code
+when a translation exists. The list and details show the participant’s email when their
+name is missing. Pagination is hidden during a list error or when there are no items.

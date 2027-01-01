@@ -6,6 +6,11 @@ checks `tenant-management.read`. The server independently requires the exact
 `super_admin` role for every tenant API operation. Next.js forwards
 `/api/tenants` and its subroutes to `/api/v1/tenants` in NestJS.
 
+Tenant action controls require their own permissions. `tenant-management.create` gates
+both Add tenant buttons, `tenant-management.edit` gates Edit, and `tenant-management.status`
+gates Activate and Deactivate. The row action menu appears when at least one of its actions
+is available.
+
 The table searches tenant ID and name and stores `search`, `page`, `limit`, and
 `sort` in the URL. Sorting supports `createdAt:desc` (Newest, default) and
 `createdAt:asc` (Oldest); the server validates and applies the requested sort.

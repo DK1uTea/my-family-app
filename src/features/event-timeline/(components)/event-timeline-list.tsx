@@ -2,18 +2,15 @@
 
 import { CalendarDays } from 'lucide-react'
 import { useTranslations } from 'next-intl'
-import { cn } from '@/lib/utils'
 import { Button } from '@/shared/components/ui/button'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from '@/shared/components/ui/empty'
 import { Pagination } from '@/shared/components/ui/pagination'
-import { Skeleton } from '@/shared/components/ui/skeleton'
 import type { PaginationType } from '@/shared/types/pagination-type'
 import type { TimelineView } from '../(helpers)/timeline-views'
 import type { TimelineEvent } from '../(hooks)/use-event-timeline'
+import { EventTimelineListSkeleton } from './event-timeline-list-skeleton'
 import { EventTimelineMilestone } from './event-timeline-milestone'
 import { EventTimelineTrack } from './event-timeline-track'
-import { ReuiTimelineIndicator } from './reui-timeline-indicator'
-import { ReuiTimelineSeparator } from './reui-timeline-separator'
-import styles from './event-timeline-list.module.css'
 
 type Props = {
   view: TimelineView
@@ -39,26 +36,16 @@ export function EventTimelineList({
       {isLoading ? <p role="status" className="sr-only">{t('loading')}</p> : null}
       <div className="rounded-xl border bg-card" aria-busy={isLoading}>
         {isError ? <p role="alert" className="px-4 py-8 text-center text-destructive">{t('loadError')}</p> : null}
-        {isLoading && !isError ? (
-          <EventTimelineTrack view={view} loading>
-            {Array.from({ length: 3 }, (_, index) => (
-              <li key={index} className={styles.milestone}>
-                <ReuiTimelineSeparator className={styles.separator} />
-                <ReuiTimelineIndicator className={styles.marker} />
-                <Skeleton className={cn(styles.card, 'h-28 rounded-xl motion-reduce:animate-none')} />
-              </li>
-            ))}
-          </EventTimelineTrack>
-        ) : null}
+        {isLoading && !isError ? <EventTimelineListSkeleton view={view} /> : null}
         {!isLoading && !isError && items.length === 0 ? (
-          <div className="flex min-h-56 flex-col items-center justify-center gap-3 px-4 text-center">
-            <div className="rounded-full bg-muted p-3"><CalendarDays aria-hidden="true" /></div>
-            <div>
-              <h2 className="font-medium">{t('emptyTitle')}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">{t('emptyDescription')}</p>
-            </div>
+          <Empty className="min-h-56">
+            <EmptyMedia><CalendarDays className="size-12 text-primary opacity-40" aria-hidden="true" /></EmptyMedia>
+            <EmptyHeader>
+              <h2 className="text-lg font-semibold">{t('emptyTitle')}</h2>
+              <EmptyDescription>{t('emptyDescription')}</EmptyDescription>
+            </EmptyHeader>
             {canCreate ? <Button type="button" onClick={onCreate}>{t('createEvent')}</Button> : null}
-          </div>
+          </Empty>
         ) : null}
         {!isLoading && !isError && items.length > 0 ? (
           <EventTimelineTrack view={view}>
@@ -68,14 +55,16 @@ export function EventTimelineList({
           </EventTimelineTrack>
         ) : null}
       </div>
-      <Pagination
-        currentPage={page}
-        totalPages={pagination?.totalPages ?? 0}
-        disabled={isLoading}
-        onPageChange={onPageChange}
-        variant="compact"
-        className="sm:mx-0 sm:justify-end"
-      />
+      {!isError && items.length > 0 ? (
+        <Pagination
+          currentPage={page}
+          totalPages={pagination?.totalPages ?? 0}
+          disabled={isLoading}
+          onPageChange={onPageChange}
+          variant="compact"
+          className="sm:mx-0 sm:justify-end"
+        />
+      ) : null}
     </div>
   )
 }

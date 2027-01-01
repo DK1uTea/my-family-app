@@ -30,6 +30,13 @@ const eslintConfig = [
   },
   ...nextConfig,
 
+  {
+    files: ['src/{features,lib,shared/stores,app/api}/**/*.{ts,tsx}'],
+    rules: {
+      'max-lines': ['error', { max: 200, skipBlankLines: false, skipComments: false }],
+    },
+  },
+
   // ---------------------------------------------------------------------------
   // Accessibility
   //

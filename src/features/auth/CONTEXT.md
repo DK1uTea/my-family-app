@@ -34,8 +34,9 @@ LoginForm
 Both session cookies are httpOnly and scoped to the frontend origin. On HTTPS,
 Next.js relays them with `Secure`. The business proxy forwards the access token
 as bearer authorization. NestJS validates the session, role and tenant scope.
-`src/lib/api.ts` refreshes on a 401 from authenticated GET requests. On failed
-refresh, it clears the cookies, broadcasts `LOGOUT` and redirects to login.
+The Axios client in `src/lib/api.ts` and `src/lib/api-auth.ts` refreshes on a 401
+from authenticated API requests, including writes. A failed refresh or a second 401
+starts logout.
 
 Login rules:
 
@@ -65,9 +66,11 @@ Cookie/session rules:
   values fall back to Vietnamese (`vi`) and `light`.
 - Reactive refresh handles expired access tokens on 401 status. Concurrent requests
   wait on the same refresh queue.
-- Failed GET requests are retried once after successful refresh.
-- Logout best-effort revokes the NestJS refresh session, always clears cookies via Next.js
-  endpoints, broadcasts `LOGOUT`, then performs a full redirect to the locale login page.
+- Failed requests are retried once after successful refresh, with their original method and payload.
+- Logout immediately resets profile, preferences, permissions and navbar in memory. Concurrent
+  callers share one logout. It lets an active refresh finish, attempts to revoke the NestJS
+  refresh session and clear the cookies via Next.js, broadcasts `LOGOUT`, and then redirects to
+  the locale login page. Other tabs clear their user store on receiving `LOGOUT`.
 - The authenticated shell places the brand logo in the sidebar header and the logout
   action in the sidebar footer. The avatar menu keeps the user-settings link; both shell
   entry points use the existing `clientLogout()` flow.
@@ -119,7 +122,7 @@ remain compatibility routes. The current NestJS implementation returns HTTP 501.
 | Accept invite | `POST /api/auth/accept-invite`, body invite code, identity and passwords | `POST /api/v1/auth/accept-invite` | same hook |
 | Registration token | `POST /api/auth/registration-token`, body email/password | `POST /api/v1/auth/registration-token` | same hook |
 | Refresh | `POST /api/auth/refresh-token` | `POST /api/v1/auth/refresh-token` | `src/lib/api.ts` |
-| Socket token | `GET /api/auth/socket-token` | Next handler (reads AT cookie for Socket.IO/SSE) | `use-chat-socket.ts`, `use-notification-sse.ts` |
+| Socket token | `GET /api/auth/socket-token` | `GET /api/v1/auth/socket-token` with the access cookie as bearer authorization and caching disabled | `socket-token.controller.ts` |
 | Logout | `POST /api/auth/logout`, `PUT /api/clear-cookies` | NestJS `/api/v1/auth/logout` and local cookie deletion | `src/lib/api.ts` |
 
 Important route handlers: `src/app/api/auth/{login,refresh-token,socket-token,logout,
@@ -149,7 +152,10 @@ business amounts.
 The client falls back to `{ code: "VND", symbol: "₫" }` when the profile omits
 currency. The private shell's `AppInitializer` loads the profile before normal
 page rendering.
-Failure is treated as an expired session and logs the user out.
+Action permissions deny access while they are uninitialized. The private shell stays hidden
+until a successful bootstrap applies the permissions. An unrecovered 401 shows loading while
+logout redirects. Server errors show full-page maintenance, and other failures show a retryable
+error page.
 
 ## Development accounts
 
