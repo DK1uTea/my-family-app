@@ -14,6 +14,62 @@ function unauthorized(config: InternalAxiosRequestConfig) {
   return new AxiosError('Unauthorized', undefined, config, undefined, response(config, 401))
 }
 
+function sameOriginTabs() {
+  const channels: TestBroadcastChannel[] = []
+  const deliveries: Array<() => void> = []
+  const values = new Map<string, string>()
+  let lock = Promise.resolve()
+  const request = vi.fn(<T>(_name: string, run: () => Promise<T>) => {
+    const result = lock.then(run)
+    lock = result.then(() => {}, () => {})
+    return result
+  })
+
+  class TestBroadcastChannel extends EventTarget {
+    constructor(readonly name: string) {
+      super()
+      channels.push(this)
+    }
+
+    postMessage(data: unknown) {
+      for (const recipient of channels) {
+        if (recipient !== this && recipient.name === this.name) {
+          deliveries.push(() => recipient.dispatchEvent(new MessageEvent('message', { data })))
+        }
+      }
+    }
+  }
+
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+  }
+
+  async function open(pathname: string) {
+    vi.resetModules()
+    const location = { pathname, assign: vi.fn(), reload: vi.fn() }
+    const navigator = { locks: { request } }
+    vi.stubGlobal('navigator', navigator)
+    vi.stubGlobal('localStorage', storage)
+    vi.stubGlobal('BroadcastChannel', TestBroadcastChannel)
+    vi.stubGlobal('window', { location, navigator, localStorage: storage, BroadcastChannel: TestBroadcastChannel })
+    const { apiProxy, broadcastAuth } = await import('@/lib/api')
+    const { useUserStore } = await import('@/shared/stores/use-user-store')
+    useUserStore.getState().setUser({ id: 'old-account' })
+    useUserStore.getState().setPermissions(['*'])
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => response(config))
+    apiProxy.defaults.adapter = adapter
+    return { apiProxy, broadcastAuth, useUserStore, adapter, location }
+  }
+
+  function deliverMessages() {
+    for (const deliver of deliveries.splice(0)) deliver()
+  }
+
+  return { open, deliverMessages, request }
+}
+
 beforeEach(() => {
   vi.resetModules()
   vi.stubGlobal('window', { location: { pathname: '/en/event-timeline', assign } })
@@ -105,5 +161,76 @@ describe('client session recovery', () => {
       '/events/1', '/auth/refresh-token', ...(refreshSucceeds ? ['/events/1'] : []), '/auth/logout', '/clear-cookies',
     ])
     expect(toast.error).not.toHaveBeenCalled()
+  })
+})
+
+describe('cross-tab sessions', () => {
+  it.each([true, false])('shares one rotation across tabs even before delivery (refresh succeeds: %s)', async (succeeds) => {
+    const browser = sameOriginTabs()
+    const first = await browser.open('/en/event-timeline')
+    const second = await browser.open('/vi/event-timeline')
+    const initialRequests = new Set<string>()
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => {
+      const path = config.url ?? ''
+      if (path === '/auth/logout' || path === '/clear-cookies') return response(config)
+      if (path === '/auth/refresh-token') {
+        if (succeeds && !initialRequests.has(path)) {
+          initialRequests.add(path)
+          return response(config)
+        }
+        throw unauthorized(config)
+      }
+      if (initialRequests.has(path)) return response(config)
+      initialRequests.add(path)
+      throw unauthorized(config)
+    })
+    first.apiProxy.defaults.adapter = adapter
+    second.apiProxy.defaults.adapter = adapter
+
+    const results = await Promise.allSettled([first.apiProxy.get('/users/me'), second.apiProxy.put('/events/1')])
+    const paths = adapter.mock.calls.map(([config]) => config.url)
+    expect(paths.filter((path) => path === '/auth/refresh-token')).toHaveLength(1)
+    expect(browser.request).toHaveBeenCalledWith('family-app-auth-refresh', expect.any(Function))
+
+    if (succeeds) {
+      expect(results.map((result) => result.status)).toEqual(['fulfilled', 'fulfilled'])
+      expect(paths.filter((path) => path === '/users/me' || path === '/events/1')).toHaveLength(4)
+      expect(first.location.assign).not.toHaveBeenCalled()
+      expect(second.location.assign).not.toHaveBeenCalled()
+    } else {
+      expect(results.map((result) => result.status)).toEqual(['rejected', 'rejected'])
+      await vi.waitFor(() => expect(first.location.assign).toHaveBeenCalledExactlyOnceWith('/en/login'))
+      expect(paths.filter((path) => path === '/auth/logout')).toHaveLength(1)
+      expect(second.location.assign).toHaveBeenCalledExactlyOnceWith('/vi/login')
+    }
+    browser.deliverMessages()
+  })
+
+  it.each(['REFRESH_FAILURE', 'LOGOUT'] as const)('handles %s without making another logout request', async (type) => {
+    const browser = sameOriginTabs()
+    const sender = await browser.open('/en/event-timeline')
+    const receiver = await browser.open('/vi/event-timeline')
+
+    sender.broadcastAuth({ type })
+    browser.deliverMessages()
+
+    expect(receiver.useUserStore.getState()).toEqual(receiver.useUserStore.getInitialState())
+    expect(receiver.location.assign).toHaveBeenCalledExactlyOnceWith('/vi/login')
+    expect(receiver.adapter).not.toHaveBeenCalled()
+  })
+
+  it('takes another login tab to the dashboard and resets and reloads a private tab', async () => {
+    const browser = sameOriginTabs()
+    const login = await browser.open('/en/login')
+    const privatePage = await browser.open('/vi/event-timeline')
+    const sender = await browser.open('/vi/login')
+
+    sender.broadcastAuth({ type: 'LOGIN' })
+    browser.deliverMessages()
+
+    expect(login.location.assign).toHaveBeenCalledExactlyOnceWith('/en/dashboards')
+    expect(privatePage.useUserStore.getState()).toEqual(privatePage.useUserStore.getInitialState())
+    expect(privatePage.location.reload).toHaveBeenCalledOnce()
+    expect(privatePage.adapter).not.toHaveBeenCalled()
   })
 })
