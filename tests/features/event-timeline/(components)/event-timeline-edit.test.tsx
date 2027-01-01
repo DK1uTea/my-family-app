@@ -1,6 +1,8 @@
 import userEvent from "@testing-library/user-event";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AxiosError, AxiosHeaders } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "@/messages/en.json";
 
@@ -12,8 +14,7 @@ const mocks = vi.hoisted(() => ({
   eventsQuery: { data: undefined as unknown, isLoading: false, isError: false },
   participantsQuery: { data: undefined as unknown, isLoading: false, isError: false },
   detailsQuery: { data: undefined as unknown, isLoading: false, isError: false },
-  createMutate: vi.fn(),
-  updateMutate: vi.fn(),
+  putEvent: vi.fn(),
   successToast: vi.fn(),
   errorToast: vi.fn(),
 }));
@@ -23,17 +24,13 @@ vi.mock("@/shared/stores/use-user-store", () => ({
   useHasPermission: (key: string) => key === "event-timeline.create" ? mocks.canCreate : mocks.canEdit,
   useDateFormat: () => "DD/MM/YYYY",
 }));
-vi.mock("@/features/event-timeline/(hooks)/use-event-timeline", () => ({
+vi.mock("@/features/event-timeline/(hooks)/use-event-timeline", async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/features/event-timeline/(hooks)/use-event-timeline')>(),
   useEventTimeline: () => mocks.eventsQuery,
   useEventParticipants: () => mocks.participantsQuery,
   useEventDetails: () => mocks.detailsQuery,
 }));
-vi.mock("@/features/event-timeline/(hooks)/use-create-event", () => ({
-  useCreateEvent: () => ({ isPending: false, mutate: mocks.createMutate }),
-}));
-vi.mock("@/features/event-timeline/(hooks)/use-update-event", () => ({
-  useUpdateEvent: () => ({ isPending: false, mutate: mocks.updateMutate }),
-}));
+vi.mock("@/lib/api", () => ({ apiProxy: { put: mocks.putEvent } }));
 vi.mock("sonner", () => ({ toast: { success: mocks.successToast, error: mocks.errorToast } }));
 
 import { EventTimelineMain } from "@/features/event-timeline/(components)/event-timeline-main";
@@ -55,10 +52,18 @@ const event = {
   updatedAt: "2026-11-13T00:00:00.000Z",
 };
 
-function renderMain() {
-  return render(<NextIntlClientProvider locale="en" messages={messages}>
+function timeline() {
+  return <NextIntlClientProvider locale="en" messages={messages}>
     <EventTimelineMain />
-  </NextIntlClientProvider>);
+  </NextIntlClientProvider>;
+}
+
+function renderMain() {
+  const client = new QueryClient();
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  return render(timeline(), { wrapper });
 }
 
 async function openDetails(user: ReturnType<typeof userEvent.setup>) {
@@ -77,6 +82,35 @@ describe("EventTimeline event details and edit", () => {
     vi.clearAllMocks();
   });
 
+  it("uses the participant email when names are missing in the list and details", async () => {
+    const unnamed = { ...memberA, firstName: null, lastName: null };
+    const updated = { ...event, participants: [unnamed] };
+    mocks.eventsQuery = { ...mocks.eventsQuery, data: { items: [updated] } };
+    mocks.detailsQuery = { ...mocks.detailsQuery, data: updated };
+    const user = userEvent.setup();
+    renderMain();
+
+    expect(within(screen.getByRole("listitem")).getByText(unnamed.email)).toBeVisible();
+    const details = await openDetails(user);
+    expect(within(details).getByText(unnamed.email)).toBeVisible();
+  });
+
+  it("keeps dirty edit fields when the same event refetches in the background", async () => {
+    mocks.canEdit = true;
+    const user = userEvent.setup();
+    const { rerender } = renderMain();
+    await openDetails(user);
+    await user.click(screen.getByTestId("event-edit-button"));
+    const title = screen.getByTestId("event-title-input");
+    await user.clear(title);
+    await user.type(title, "Unsaved title");
+
+    mocks.detailsQuery = { ...mocks.detailsQuery, data: { ...event, title: "Refetched title" } };
+    rerender(timeline());
+
+    expect(title).toHaveValue("Unsaved title");
+  });
+
   it("opens read-only event details for a member without edit permission", async () => {
     const user = userEvent.setup();
     renderMain();
@@ -87,10 +121,11 @@ describe("EventTimeline event details and edit", () => {
     expect(details).toHaveTextContent(event.thumbnailLink);
     expect(details).toHaveTextContent(albumLinks[0]);
     expect(screen.queryByTestId("event-edit-button")).not.toBeInTheDocument();
-    expect(mocks.updateMutate).not.toHaveBeenCalled();
+    expect(mocks.putEvent).not.toHaveBeenCalled();
   });
 
   it("prefills the edit form and replaces participants while preserving album links", async () => {
+    mocks.putEvent.mockResolvedValue({ data: { data: { event } } });
     const user = userEvent.setup();
     mocks.canEdit = true;
     renderMain();
@@ -104,25 +139,25 @@ describe("EventTimeline event details and edit", () => {
     await user.click(screen.getByTestId(`event-participant-${memberB.id}-checkbox`));
     await user.click(screen.getByTestId("event-update-submit-button"));
 
-    await waitFor(() => expect(mocks.updateMutate).toHaveBeenCalledOnce());
-    expect(mocks.updateMutate.mock.calls[0]?.[0]).toEqual({
-      id: event.id,
-      payload: expect.objectContaining({
+    await waitFor(() => expect(mocks.putEvent).toHaveBeenCalledOnce());
+    expect(mocks.putEvent).toHaveBeenCalledWith(
+      `/event-timeline/events/${event.id}`,
+      expect.objectContaining({
         title: event.title,
         eventDate: event.eventDate,
         participantIds: [memberB.id],
         thumbnailLink: event.thumbnailLink,
       }),
-    });
-    expect(mocks.updateMutate.mock.calls[0]?.[0].payload).not.toHaveProperty("albumLinks");
+      { _skipToast: true },
+    );
+    expect(mocks.putEvent.mock.calls[0]?.[1]).not.toHaveProperty("albumLinks");
 
-    const options = mocks.updateMutate.mock.calls[0]?.[1] as { onSuccess?: () => void };
-    options.onSuccess?.();
     await waitFor(() => expect(screen.queryByTestId("event-update-submit-button")).not.toBeInTheDocument());
     expect(mocks.successToast).toHaveBeenCalledWith(messages.eventTimeline.updated);
   });
 
   it("keeps the edit form open and reports update failure", async () => {
+    mocks.putEvent.mockRejectedValue(new Error("network unavailable"));
     const user = userEvent.setup();
     mocks.canEdit = true;
     renderMain();
@@ -130,12 +165,26 @@ describe("EventTimeline event details and edit", () => {
     await user.click(screen.getByTestId("event-edit-button"));
     await user.click(screen.getByTestId("event-update-submit-button"));
 
-    await waitFor(() => expect(mocks.updateMutate).toHaveBeenCalledOnce());
-    const options = mocks.updateMutate.mock.calls[0]?.[1] as { onError?: (error: Error) => void };
-    options.onError?.(new Error("network unavailable"));
-
+    await waitFor(() => expect(mocks.errorToast).toHaveBeenCalledExactlyOnceWith(messages.eventTimeline.updateError));
     expect(screen.getByTestId("event-update-submit-button")).toBeInTheDocument();
-    expect(mocks.errorToast).toHaveBeenCalledWith(messages.eventTimeline.updateError);
+  });
+
+  it("shows the localized backend error for an invalid update", async () => {
+    window.history.replaceState(null, "", "/en/event-timeline");
+    const config = { headers: new AxiosHeaders() };
+    mocks.putEvent.mockRejectedValue(new AxiosError("Invalid member", undefined, config, undefined, {
+      config, status: 400, statusText: "", headers: {},
+      data: { error_code: "EVENT_TIMELINE_PARTICIPANTS_INVALID" },
+    }));
+    mocks.canEdit = true;
+    const user = userEvent.setup();
+    renderMain();
+    await openDetails(user);
+    await user.click(screen.getByTestId("event-edit-button"));
+    await user.click(screen.getByTestId("event-update-submit-button"));
+
+    await waitFor(() => expect(mocks.errorToast).toHaveBeenCalledExactlyOnceWith(messages.errors.EVENT_TIMELINE_PARTICIPANTS_INVALID));
+    expect(screen.getByTestId("event-update-submit-button")).toBeInTheDocument();
   });
 
   it("requires at least one participant before submitting an update", async () => {
@@ -148,6 +197,6 @@ describe("EventTimeline event details and edit", () => {
     await user.click(screen.getByTestId("event-update-submit-button"));
 
     expect(await screen.findByText(messages.eventTimeline.participantRequired)).toHaveAttribute("role", "alert");
-    expect(mocks.updateMutate).not.toHaveBeenCalled();
+    expect(mocks.putEvent).not.toHaveBeenCalled();
   });
 });

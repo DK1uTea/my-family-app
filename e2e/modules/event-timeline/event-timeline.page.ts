@@ -23,6 +23,10 @@ export class EventTimelinePage {
     return this.page.getByTestId('event-create-button');
   }
 
+  viewButton(view: 'vertical' | 'horizontal') {
+    return this.page.getByTestId(`event-timeline-view-${view}`);
+  }
+
   eventTitleInput() {
     return this.page.getByTestId('event-title-input');
   }

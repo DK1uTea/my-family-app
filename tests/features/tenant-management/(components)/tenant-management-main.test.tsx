@@ -4,6 +4,8 @@ import { NextIntlClientProvider } from 'next-intl'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import messages from '@/messages/en.json'
 import { TenantManagementMain } from '@/features/tenant-management/(components)/tenant-management-main'
+import { PermissionKey } from '@/shared/constants/permissions'
+import { useUserStore } from '@/shared/stores/use-user-store'
 
 const mocks = vi.hoisted(() => ({
   query: { search: '', page: 1, limit: 10, sort: 'createdAt:desc' },
@@ -17,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   updateMutate: vi.fn(),
   activateMutate: vi.fn(),
   deactivateMutate: vi.fn(),
+  empty: false,
 }))
 
 const tenant = {
@@ -54,7 +57,7 @@ vi.mock('@/features/tenant-management/(hooks)/use-tenants-filter', () => ({
 vi.mock('@/features/tenant-management/(hooks)/use-tenants', () => ({
   useTenants: () => ({
     data: {
-      items: [tenant],
+      items: mocks.empty ? [] : [tenant],
       pagination: {
         total: 1,
         limit: 10,
@@ -92,7 +95,31 @@ function renderMain() {
 describe('TenantManagementMain', () => {
   beforeEach(() => {
     mocks.query = { search: '', page: 1, limit: 10, sort: 'createdAt:desc' }
+    mocks.empty = false
+    useUserStore.getState().setPermissions(['*'])
     vi.clearAllMocks()
+  })
+
+  it.each([false, true])('hides tenant actions for read-only users (empty list: %s)', (empty) => {
+    mocks.empty = empty
+    useUserStore.getState().setPermissions([PermissionKey.TenantManagement.Read])
+    renderMain()
+
+    expect(screen.queryByRole('button', { name: messages.tenantManagement.add })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Actions for North Family' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [PermissionKey.TenantManagement.Edit, messages.tenantManagement.edit, messages.tenantManagement.deactivate],
+    [PermissionKey.TenantManagement.Status, messages.tenantManagement.deactivate, messages.tenantManagement.edit],
+  ])('shows only the authorized row action for %s', async (permission, visible, hidden) => {
+    useUserStore.getState().setPermissions([PermissionKey.TenantManagement.Read, permission])
+    const user = userEvent.setup()
+    renderMain()
+
+    await user.click(screen.getByRole('button', { name: 'Actions for North Family' }))
+    expect(screen.getByRole('menuitem', { name: visible })).toBeVisible()
+    expect(screen.queryByRole('menuitem', { name: hidden })).not.toBeInTheDocument()
   })
 
   it('renders tenant details and resets pagination after committed search', async () => {
