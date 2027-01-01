@@ -14,7 +14,7 @@ function unauthorized(config: InternalAxiosRequestConfig) {
   return new AxiosError('Unauthorized', undefined, config, undefined, response(config, 401))
 }
 
-function sameOriginTabs() {
+function sameOriginTabs({ persistAuthState = true } = {}) {
   const channels: TestBroadcastChannel[] = []
   const deliveries: Array<() => void> = []
   const values = new Map<string, string>()
@@ -42,8 +42,10 @@ function sameOriginTabs() {
 
   const storage = {
     getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => values.set(key, value),
-    removeItem: (key: string) => values.delete(key),
+    setItem: (key: string, value: string) => {
+      if (!persistAuthState) throw new Error('Storage is unavailable')
+      values.set(key, value)
+    },
   }
 
   async function open(pathname: string) {
@@ -165,6 +167,28 @@ describe('client session recovery', () => {
 })
 
 describe('cross-tab sessions', () => {
+  it('uses a successful refresh broadcast when the receiving tab cannot read a shared timestamp', async () => {
+    const browser = sameOriginTabs({ persistAuthState: false })
+    const first = await browser.open('/en/event-timeline')
+    const second = await browser.open('/vi/event-timeline')
+    const deliverUnauthorized = Promise.withResolvers<void>()
+    second.adapter.mockImplementationOnce(async (config) => {
+      await deliverUnauthorized.promise
+      throw unauthorized(config)
+    })
+
+    const pending = second.apiProxy.get('/events')
+    await vi.waitFor(() => expect(second.adapter).toHaveBeenCalledOnce())
+
+    first.adapter.mockImplementationOnce(async (config) => { throw unauthorized(config) })
+    await first.apiProxy.get('/users/me')
+    browser.deliverMessages()
+    deliverUnauthorized.resolve()
+
+    await expect(pending).resolves.toMatchObject({ status: 200 })
+    expect(second.adapter.mock.calls.map(([config]) => config.url)).toEqual(['/events', '/events'])
+  })
+
   it.each([true, false])('shares one rotation across tabs even before delivery (refresh succeeds: %s)', async (succeeds) => {
     const browser = sameOriginTabs()
     const first = await browser.open('/en/event-timeline')
@@ -232,5 +256,27 @@ describe('cross-tab sessions', () => {
     expect(privatePage.useUserStore.getState()).toEqual(privatePage.useUserStore.getInitialState())
     expect(privatePage.location.reload).toHaveBeenCalledOnce()
     expect(privatePage.adapter).not.toHaveBeenCalled()
+  })
+
+  it('discards a stale write when the active account changes before the 401 arrives', async () => {
+    const browser = sameOriginTabs()
+    const oldAccount = await browser.open('/en/event-timeline')
+    const sender = await browser.open('/vi/login')
+    const deliverUnauthorized = Promise.withResolvers<void>()
+    oldAccount.adapter.mockImplementationOnce(async (config) => {
+      await deliverUnauthorized.promise
+      throw unauthorized(config)
+    })
+
+    const rejected = expect(oldAccount.apiProxy.put('/events/1')).rejects.toMatchObject({ response: { status: 401 } })
+    await vi.waitFor(() => expect(oldAccount.adapter).toHaveBeenCalledOnce())
+    sender.broadcastAuth({ type: 'LOGIN' })
+    deliverUnauthorized.resolve()
+    await rejected
+    browser.deliverMessages()
+
+    expect(oldAccount.adapter).toHaveBeenCalledOnce()
+    expect(oldAccount.useUserStore.getState()).toEqual(oldAccount.useUserStore.getInitialState())
+    expect(oldAccount.location.reload).toHaveBeenCalledOnce()
   })
 })

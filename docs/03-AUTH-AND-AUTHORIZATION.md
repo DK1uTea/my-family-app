@@ -33,37 +33,50 @@ Incoming request
 Request interceptor:
   1. Attach x-lang header (from URL path locale)
   2. Attach x-user-identifier (browser fingerprint)
+  3. Record the request start time for reactive session recovery
   (Browser automatically sends httpOnly cookies to /api/* via withCredentials: true)
 
 Response interceptor:
   1. Unwrap server envelope { status, message, error_code, data }
-  2. If status >= 400 → resolve error_code via getErrorMessage() (errors i18n namespace)
-     → show error toast → throw AxiosError
-  3. If 401 on a non-auth GET (reactive refresh):
-     → call POST /api/auth/refresh-token once (NestJS rotates both cookies through Next.js)
-     → retry original request
-  4. If refresh fails → clientLogout()
+  2. If an authenticated request returns 401 → wait for the shared refresh result
+     → retry the original request once with the updated cookies
+  3. For other HTTP errors → resolve error_code via getErrorMessage() and throw AxiosError
+     → show the localized error unless the caller suppresses the toast
+  4. If refresh fails or the retry returns 401 → clear the local session and cookies
 
 clientLogout():
-  1. POST /api/auth/logout & PUT /api/clear-cookies → server clears all httpOnly auth cookies
-  2. BroadcastChannel('auth').postMessage({ type: 'LOGOUT' })
-  3. window.location.assign(/{locale}/login)
+  1. Reset the initiating tab's user store
+  2. POST /api/auth/logout & PUT /api/clear-cookies → revoke the session and clear auth cookies
+  3. BroadcastChannel('auth').postMessage({ type: 'LOGOUT' })
+  4. window.location.assign(/{locale}/login)
 ```
 
 ## Cross-Tab Coordination
 
-`BroadcastChannel('auth')` synchronises all open tabs:
+Tabs on the same origin use the `family-app-auth-refresh` Web Lock to serialize
+requests that change auth cookies. Before rotating the refresh token, a waiting tab
+checks when the most recent rotation completed. If it completed after the failed request
+started, the tab can retry immediately with the shared cookies. Same-origin storage holds
+the timestamp and latest session change so waiting tabs can read them before the channel
+message arrives. It holds no tokens or profile data. Browsers without Web Locks run each
+tab's single-flight refresh directly.
 
-- `REFRESH_SUCCESS` — other tabs pick up the new AT
-- `REFRESH_FAILURE` — all tabs log out together
-- `LOGOUT` — all tabs redirect to login simultaneously
+`BroadcastChannel('auth')` shares these messages across tabs:
+
+- `REFRESH_SUCCESS` includes the completion timestamp `at`. Waiting tabs use it when retrying.
+- `REFRESH_FAILURE` and `LOGOUT` reset the user store and redirect to login. The initiating
+  tab handles cookie cleanup, so receiving tabs make no logout request.
+- `LOGIN` is sent after login succeeds, before the initiating tab navigates. A receiving tab
+  on its login page opens `/{locale}/dashboards`. Other tabs reset the user store and reload to
+  bootstrap the current account with a fresh query cache.
 
 ## Realtime & Socket Connections (`GET /api/auth/socket-token`)
 
 For persistent connections that connect directly to the backend gateway (Socket.IO chat, SSE notification streams), client components obtain a short-lived token on-demand:
 
 - Endpoint: `GET /api/auth/socket-token`
-- Next.js server reads the httpOnly `accessToken` cookie and returns `{ data: { token } }`.
+- Next.js forwards the httpOnly `accessToken` cookie as bearer authorization. NestJS validates it
+  and returns `{ data: { token } }` with caching disabled by the proxy.
 - Client uses this token to establish the Socket.IO connection (`query: { token }`) or SSE stream (`Authorization: Bearer <token>`).
 
 ## Axios Instances

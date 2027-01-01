@@ -8,7 +8,8 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
 import { useRouter } from "@/i18n/navigation";
-import { apiProxy } from "@/lib/api";
+import { apiProxy, broadcastAuth } from "@/lib/api";
+import { withAuthLock } from "@/lib/api-auth";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { SKIP_CAPTCHA_TOKEN } from "../login-captcha";
 import { zEmail } from "@/shared/schemas";
@@ -74,11 +75,15 @@ export function useLoginForm() {
     }
 
     try {
-      const response = await apiProxy.post(
-        "/auth/login",
-        { ...data, captchaToken },
-        { _skipToast: true } as object,
-      );
+      const response = await withAuthLock(async () => {
+        const loginResponse = await apiProxy.post(
+          "/auth/login",
+          { ...data, captchaToken },
+          { _skipToast: true } as object,
+        );
+        broadcastAuth({ type: "LOGIN" });
+        return loginResponse;
+      });
 
       if (response.status === 203) {
         const message = response.data?.message;

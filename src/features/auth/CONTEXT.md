@@ -56,6 +56,9 @@ Login rules:
   shown as a warning before navigation.
 - `redirectTo` from the login URL wins after success; otherwise navigation goes
   to `/dashboards`.
+- Successful login broadcasts `LOGIN` before navigation. Other login tabs open
+  their locale's dashboard. Tabs on other routes reset their user store and reload
+  to start the new account with a fresh React Query cache.
 
 Cookie/session rules:
 
@@ -64,13 +67,20 @@ Cookie/session rules:
 - `refreshToken`: httpOnly, seven days, path `/`.
 - Locale and appearance come from the local user's preferences during login; invalid/missing
   values fall back to Vietnamese (`vi`) and `light`.
-- Reactive refresh handles expired access tokens on 401 status. Concurrent requests
-  wait on the same refresh queue.
+- Reactive refresh handles expired access tokens on 401 status. Concurrent requests in
+  one tab wait on a shared promise. The `family-app-auth-refresh` Web Lock serializes
+  cross-tab refresh, login, and logout. An available rotation that completed after an
+  original request started is reused. The `REFRESH_SUCCESS` message and a same-origin
+  timestamp let waiting tabs detect it, including before the message arrives. Browsers
+  without Web Locks fall back to per-tab refresh.
 - Failed requests are retried once after successful refresh, with their original method and payload.
 - Logout immediately resets profile, preferences, permissions and navbar in memory. Concurrent
-  callers share one logout. It lets an active refresh finish, attempts to revoke the NestJS
-  refresh session and clear the cookies via Next.js, broadcasts `LOGOUT`, and then redirects to
-  the locale login page. Other tabs clear their user store on receiving `LOGOUT`.
+  callers share one logout. The initiating tab waits for an active refresh, attempts to revoke
+  the NestJS refresh session and clear the cookies via Next.js, then broadcasts `LOGOUT` and
+  redirects to its locale login page. A failed refresh follows the same cleanup and broadcasts
+  `REFRESH_FAILURE`. Receiving tabs reset and redirect without repeating the cleanup.
+- Same-origin storage records the latest session change so older requests can be canceled
+  while a tab waits to receive a broadcast. Auth tokens and account data stay out of storage.
 - The authenticated shell places the brand logo in the sidebar header and the logout
   action in the sidebar footer. The avatar menu keeps the user-settings link; both shell
   entry points use the existing `clientLogout()` flow.

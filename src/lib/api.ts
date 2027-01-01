@@ -1,6 +1,6 @@
 import axios, { type AxiosInstance, type AxiosResponse } from 'axios'
 import { toast } from 'sonner'
-import { createApiAuth } from '@/lib/api-auth'
+import { createApiAuth, type RetriableRequest } from '@/lib/api-auth'
 import { getErrorMessage } from '@/lib/get-error-message'
 
 type ServerEnvelope = {
@@ -34,6 +34,9 @@ function unwrapEnvelope(response: AxiosResponse) {
 
 function applyRequestInterceptor(instance: AxiosInstance) {
   instance.interceptors.request.use((config) => {
+    if (auth.canRefresh(config) && auth.isSessionEnded()) throw new axios.CanceledError('Session ended')
+    const request: RetriableRequest = config
+    request._startedAt = Date.now()
     if (typeof window === 'undefined') return config
     const locale = window.location.pathname.split('/')[1] || 'vi'
     const visitorId = localStorage.getItem('fingerprint') || ''
@@ -56,7 +59,7 @@ export const { broadcastAuth, clientLogout } = auth
 applyRequestInterceptor(apiProxy)
 // Register separately so HTTP failures and errors thrown while unwrapping use the same path.
 apiProxy.interceptors.response.use((response) => {
-  if (auth.isSessionEnded() && auth.canRefresh(response.config)) {
+  if (auth.canRefresh(response.config) && auth.isSessionEnded()) {
     throw new axios.CanceledError('Session ended')
   }
   return unwrapEnvelope(response)
