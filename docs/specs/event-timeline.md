@@ -64,9 +64,10 @@ button that opens a side drawer using the existing `Sheet` component.
   tenant participants, optional thumbnail URL and optional album Drive URLs.
 - Required fields and URL formats are validated. Field errors are associated with their
   inputs and announced to assistive technology.
+- A failed participant lookup can be retried from the form.
 - Submitting a valid form calls the create API. On success the sheet closes, the table
   refreshes, and success feedback is shown. On failure, the sheet stays open and the user
-  receives actionable feedback.
+  receives the localized backend error when its code is known, or generic create feedback.
 - Users without create permission can browse the table but do not see or invoke the create
   action.
 - All user-facing strings are translated in both `en.json` and `vi.json`.
@@ -168,8 +169,10 @@ resolution and unified media retrieval require a separate approved spec before i
   cannot open the edit form or invoke the update API successfully.
 - Edit opens the existing event form prefilled with editable metadata; album links are
   presented as read-only details.
+- Background refreshes of the same event preserve the open form's values.
 - On successful save, close the edit form, refresh the list/detail data and show localized
-  success feedback. On failure, keep the form open and show actionable error feedback.
+  success feedback. On failure, keep the form open and show the localized backend error
+  when its code is known, or generic update feedback.
 - Preserve accessible Sheet names, field labels, keyboard operation and announced errors in
   both locales.
 
@@ -202,5 +205,7 @@ resolution and unified media retrieval require a separate approved spec before i
   order, pagination and read/create permissions across layouts.
 - Milestones display the name, date, participants and description. Selecting the title uses
   the existing event details action. Loading, error and empty states are available in either view.
+- The list and details show the participant's email when their name is missing. Pagination
+  is available when the list has items and the request has succeeded.
 - The layout controls are keyboard operable and expose the active view to screen readers.
   The timeline respects the preference for reduced motion.

@@ -5,6 +5,7 @@ import { formatCalendarDate } from '@/lib/date-utils'
 import { cn } from '@/lib/utils'
 import { Button } from '@/shared/components/ui/button'
 import { useDateFormat } from '@/shared/stores/use-user-store'
+import { getEventParticipantName } from '../(helpers)/event-participant-name'
 import type { TimelineEvent } from '../(hooks)/use-event-timeline'
 import { ReuiTimelineDate } from './reui-timeline-date'
 import { ReuiTimelineIndicator } from './reui-timeline-indicator'
@@ -20,7 +21,7 @@ export function EventTimelineMilestone({ event, onSelect }: Props) {
   const t = useTranslations('eventTimeline')
   const dateFormat = useDateFormat()
   const participants = Array.isArray(event.participants)
-    ? event.participants.map((person) => `${person.firstName} ${person.lastName}`.trim() || person.email).join(', ')
+    ? event.participants.map(getEventParticipantName).join(', ')
     : ''
 
   return (

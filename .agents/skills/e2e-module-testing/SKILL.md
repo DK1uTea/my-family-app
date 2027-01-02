@@ -225,9 +225,9 @@ test.skip(!locked, 'Set E2E_LOCKED_USER_EMAIL / _PASSWORD in .env.local to run t
 
 ### Two traps that will cost you an hour each
 
-**Permissions.** `use-me.ts` runs `setPermissions(permissions ?? role?.permissions ?? [])`
-and `setNavbar(role?.navbar ?? [])`. The stores read `null` as *"nothing loaded yet, allow
-everything"* but `[]` as *"allow nothing"*. A real account whose role genuinely has no
+**Permissions.** `use-me.ts` reads `role.permissions` and `role.navbar`, falling back to
+empty lists for missing values. Action permission checks deny access while permissions
+are `null`. A real account whose role has no
 `navbar` entries will show only the `alwaysShow` sidebar entries — that is the app working
 correctly, not a broken test. To test gating deliberately, use a real restricted account via
 `restrictedCredentials()`, which also carries the comma-separated list of modules it should

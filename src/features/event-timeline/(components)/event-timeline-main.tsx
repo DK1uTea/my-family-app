@@ -48,7 +48,6 @@ export function EventTimelineMain() {
           setDrawer(null)
           toast.success(t('updated'))
         },
-        onError: () => toast.error(t('updateError')),
       })
       return
     }
@@ -58,7 +57,6 @@ export function EventTimelineMain() {
         setDrawer(null)
         toast.success(t('created'))
       },
-      onError: () => toast.error(t('createError')),
     })
   }
 
@@ -104,6 +102,8 @@ export function EventTimelineMain() {
         members={participantsQuery.data}
         membersLoading={participantsQuery.isLoading}
         membersError={participantsQuery.isError}
+        membersRetrying={participantsQuery.isError && participantsQuery.isFetching}
+        onRetryMembers={() => { void participantsQuery.refetch() }}
         initialEvent={drawer?.type === 'edit' ? detailsQuery.data : undefined}
         onOpenChange={(open) => { if (!open) setDrawer(null) }}
         onSubmit={submitEvent}

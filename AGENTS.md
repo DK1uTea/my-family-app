@@ -236,8 +236,9 @@ Three traps that bite every newcomer:
 1. `POST /api/auth/login` answers **HTTP 200** with the real status inside the envelope.
 2. The **locale comes from cookies, not the URL**; without a locale cookie, the app defaults to `/vi/`.
 3. A real account with no `role.navbar` entries **hides every non-`alwaysShow` module** —
-   the stores read `null` as "allow everything" but `[]` as "allow nothing". That's the app
-   working correctly, not a bug; use `restrictedCredentials()` to test gating deliberately.
+   the navbar store uses `null` during bootstrap and `[]` grants no module links. Action
+   permission checks deny access while permissions are `null`. Use `restrictedCredentials()`
+   to test gating deliberately.
 
 ## MCP Servers
 
@@ -268,6 +269,7 @@ The full list is in `CLAUDE.md`. These are the ones that break the build or the 
 - **Update `en.json` and `vi.json` together.** Supported locales are `en` and `vi`; default locale is `vi`.
 - **No hardcoded strings or colors in JSX** — `useTranslations()` and semantic tokens only.
 - **Max 200 lines per file. One component per file. Kebab-case filenames.**
+  ESLint enforces the 200-line limit including blanks and comments in TS/TSX under `src/features`, `src/lib`, `src/shared/stores`, and `src/app/api`.
 
 ## Reporting
 

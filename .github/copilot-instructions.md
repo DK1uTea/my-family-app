@@ -178,7 +178,7 @@ await resumeSessionAt(page, 'events');   // real POST /api/auth/login via page.r
 ```
 
 - `signIn` costs ~4s per test (real UI form submit), `resumeSessionAt` ~1.5s (`authenticateViaApi` POSTs directly; Playwright's `page.request` shares its cookie jar with the browser context, so the real `Set-Cookie` response is already applied before `page.goto()`). Walk the journey once per module, use the fast path for the rest.
-- **Permissions trap**: `use-me.ts` does `setPermissions(permissions ?? role?.permissions ?? [])` / `setNavbar(role?.navbar ?? [])`, and the stores read `null` as "allow everything" but `[]` as "allow nothing". A real account whose role genuinely has no `navbar` entries shows only the `alwaysShow` sidebar entries — that's the app working correctly. Use `restrictedCredentials()` (a real account + its expected visible-module list from `E2E_RESTRICTED_USER_MODULES`) to test gating deliberately.
+- **Permissions trap**: `use-me.ts` reads `role.permissions` and `role.navbar`, falling back to `[]` for missing lists. Action permission checks deny access while permissions are `null`. A real account whose role has no navbar entries sees only the `alwaysShow` sidebar entries. Use `restrictedCredentials()` with `E2E_RESTRICTED_USER_MODULES` to test gating deliberately.
 - **Scope sidebar locators** with `sidebarLink(page, name)` — the breadcrumb renders the current page as `<span role="link">DASHBOARDS</span>`, so an unscoped `getByRole('link', …)` is a strict-mode violation.
 
 **Skip test-case authorship only for:** copy/translation-key edits, Tailwind-only restyles with no behaviour change, config, docs, and dependency bumps — and say that you skipped it and why. Everything else that changes behaviour needs a QA test case, present or explicitly pending.
@@ -336,6 +336,7 @@ src/
 ## File Rules
 
 - **Max 200 lines per file** — split if exceeded
+  - ESLint enforces the 200-line limit including blanks and comments in TS/TSX under `src/features`, `src/lib`, `src/shared/stores`, and `src/app/api`.
 - **Kebab-case filenames**: `user-card.tsx`, `use-user-data.ts`
 - **`'use client'`** required for hooks, browser APIs, event handlers
 - Server Components are the default

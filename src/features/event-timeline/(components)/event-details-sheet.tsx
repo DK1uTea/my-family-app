@@ -6,7 +6,10 @@ import { formatCalendarDate } from '@/lib/date-utils'
 import { useDateFormat } from '@/shared/stores/use-user-store'
 import { Button } from '@/shared/components/ui/button'
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/shared/components/ui/sheet'
+import { getEventParticipantName } from '../(helpers)/event-participant-name'
 import type { TimelineEvent } from '../(hooks)/use-event-timeline'
+import { EventDetail } from './event-detail'
+import { EventDetailsSheetSkeleton } from './event-details-sheet-skeleton'
 
 type Props = {
   open: boolean
@@ -46,36 +49,36 @@ export function EventDetailsSheet({ open, event, isLoading, isError, canEdit, on
             </Button>
           </SheetClose>
         </SheetHeader>
-        <div className="flex-1 space-y-5 overflow-y-auto p-4">
-          {isLoading ? <p role="status">{t('loadingDetails')}</p> : null}
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto _custom-scroll p-4">
+          {isLoading ? <EventDetailsSheetSkeleton message={t('loadingDetails')} /> : null}
           {isError ? <p role="alert" className="text-destructive">{t('detailsLoadError')}</p> : null}
           {event ? <dl className="space-y-4">
-            <Detail label={t('eventDate')}>
+            <EventDetail label={t('eventDate')}>
               {formatCalendarDate(event.eventDate, dateFormat)}
-            </Detail>
-            <Detail label={t('descriptionField')}>
+            </EventDetail>
+            <EventDetail label={t('descriptionField')}>
               {event.description || t('noDescription')}
-            </Detail>
-            <Detail label={t('location')}>
+            </EventDetail>
+            <EventDetail label={t('location')}>
               {event.location || t('noLocation')}
-            </Detail>
-            <Detail label={t('participants')}>
+            </EventDetail>
+            <EventDetail label={t('participants')}>
               {participants.length
-                ? participants.map((participant) => `${participant.firstName} ${participant.lastName}`.trim() || participant.email).join(', ')
+                ? participants.map(getEventParticipantName).join(', ')
                 : t('noParticipants')}
-            </Detail>
-            <Detail label={t('thumbnailLink')}>
+            </EventDetail>
+            <EventDetail label={t('thumbnailLink')}>
               {event.thumbnailLink
                 ? <a className="break-all underline" href={event.thumbnailLink} target="_blank" rel="noreferrer">{event.thumbnailLink}</a>
                 : t('noThumbnail')}
-            </Detail>
-            <Detail label={t('albumLinks')}>
+            </EventDetail>
+            <EventDetail label={t('albumLinks')}>
               {albumLinks.length ? <ul className="list-inside list-disc space-y-1">
                 {albumLinks.map((link) => <li key={link} className="break-all">
                   <a className="underline" href={link} target="_blank" rel="noreferrer">{link}</a>
                 </li>)}
               </ul> : t('noAlbums')}
-            </Detail>
+            </EventDetail>
           </dl> : null}
         </div>
         {canEdit && event ? <SheetFooter className="border-t border-border">
@@ -84,11 +87,4 @@ export function EventDetailsSheet({ open, event, isLoading, isError, canEdit, on
       </SheetContent>
     </Sheet>
   )
-}
-
-function Detail({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="space-y-1">
-    <dt className="text-sm font-medium text-muted-foreground">{label}</dt>
-    <dd className="break-words">{children}</dd>
-  </div>
 }
